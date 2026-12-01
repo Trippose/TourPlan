@@ -16,8 +16,8 @@ export default function GlobalError({
           minHeight: "100vh",
           margin: 0,
           padding: "2rem",
-          backgroundColor: "#FAF7F2",
-          color: "#1F2937",
+          backgroundColor: "#F7F8FB",
+          color: "#1D2433",
           fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
           display: "flex",
           alignItems: "center",
@@ -29,7 +29,7 @@ export default function GlobalError({
             maxWidth: "520px",
             width: "100%",
             backgroundColor: "white",
-            border: "2px solid #C0306B",
+            border: "2px solid #B73564",
             borderRadius: "1.5rem",
             padding: "2rem",
             textAlign: "center",
@@ -39,32 +39,50 @@ export default function GlobalError({
           <h1 style={{ fontSize: "1.5rem", fontWeight: 800, marginBottom: "0.75rem" }}>
             치명적 오류
           </h1>
-          <p style={{ color: "#4B5563", marginBottom: "1.5rem", lineHeight: 1.6 }}>
+          <p style={{ color: "#424B5E", marginBottom: "1.5rem", lineHeight: 1.6 }}>
             애플리케이션 전체에 영향을 미친 오류가 발생했습니다.
             <br />
-            새로고침 또는 캐시 비움이 필요할 수 있습니다.
+            다시 시도하시거나 페이지를 새로고침해 주세요. 문제가 계속되면 운영자에게 문의해 주세요.
           </p>
           {error?.digest && (
-            <p style={{ fontSize: "0.75rem", color: "#9CA3AF", marginBottom: "1.25rem", fontFamily: "monospace" }}>
+            <p style={{ fontSize: "0.75rem", color: "#5A6478", marginBottom: "1.25rem", fontFamily: "monospace" }}>
               오류 ID: {error.digest}
             </p>
           )}
-          <button
-            type="button"
-            onClick={() => reset()}
-            style={{
-              padding: "0.75rem 1.5rem",
-              borderRadius: "0.75rem",
-              backgroundColor: "#C0306B",
-              color: "white",
-              fontWeight: 700,
-              border: "none",
-              cursor: "pointer",
-              fontSize: "0.95rem",
-            }}
-          >
-            🔄 애플리케이션 재시작
-          </button>
+          <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => reset()}
+              style={{
+                padding: "0.75rem 1.5rem",
+                borderRadius: "0.75rem",
+                backgroundColor: "#B73564",
+                color: "white",
+                fontWeight: 700,
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.95rem",
+              }}
+            >
+              🔄 다시 시도
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                padding: "0.75rem 1.5rem",
+                borderRadius: "0.75rem",
+                backgroundColor: "white",
+                color: "#1D2433",
+                fontWeight: 700,
+                border: "2px solid #E4E7EE",
+                cursor: "pointer",
+                fontSize: "0.95rem",
+              }}
+            >
+              ↻ 페이지 새로고침
+            </button>
+          </div>
         </div>
       </body>
     </html>

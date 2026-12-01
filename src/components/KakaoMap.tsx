@@ -278,45 +278,24 @@ export function KakaoMap({ stops, onDragEnd, shape = 'wide' }: KakaoMapProps) {
 
   if (!key) {
     return (
-      <div className={`flex ${shapeClass} flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E7E2D5] bg-white/60 p-6 text-center`}>
-        <div className="text-sm font-semibold text-[#1F2937]">지도 비활성</div>
-        <p className="mt-2 max-w-md text-xs leading-relaxed text-[#6B7280]">
-          카카오맵 JavaScript 키를 발급해{' '}
-          <code className="rounded bg-[#F9E9C9] px-1.5 py-0.5 text-[11px] text-[#B27821]">
-            .env.local · NEXT_PUBLIC_KAKAO_MAP_KEY
-          </code>{' '}
-          에 입력하면 자동으로 활성화됩니다 (무료, 일 30만 호출).
-          <br />
-          <a
-            href="https://developers.kakao.com"
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold text-[#C0306B] underline"
-          >
-            developers.kakao.com
-          </a>{' '}
-          → 내 애플리케이션 → 앱 키 → JavaScript 키
+      <div className={`flex ${shapeClass} flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E4E7EE] bg-white/60 p-6 text-center`}>
+        {/* 운영자 조치: 카카오맵 JavaScript 키를 NEXT_PUBLIC_KAKAO_MAP_KEY 로 설정 (사용자 화면에는 노출하지 않음) */}
+        <div className="text-sm font-semibold text-[#1D2433]">지도를 사용할 수 없습니다</div>
+        <p className="mt-2 max-w-md text-xs leading-relaxed text-[#5A6478]">
+          지도 기능이 아직 설정되지 않았습니다. 운영자에게 문의해 주세요.
         </p>
       </div>
     );
   }
 
   // SDK 다운로드 실패 — 대표 원인은 카카오 콘솔 미등록 도메인(포트 포함) 접속. 원인·조치를 화면에 직접 안내.
+  // 원인 상세(현재 주소·콘솔 등록 안내)는 markFailed 의 console.error 로만 남기고 화면에는 사용자 안내만 표시한다.
   if (loadFailed) {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return (
-      <div className={`flex ${shapeClass} flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E8B4B4] bg-[#FDF6F6] p-6 text-center`}>
-        <div className="text-sm font-semibold text-[#9F1239]">지도 로드 실패 — 카카오 SDK가 현재 주소를 거부했습니다</div>
-        <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#6B7280]">
-          현재 접속 주소{' '}
-          <code className="rounded bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#9F1239]">{origin}</code>
-          가 카카오 개발자 콘솔에 등록돼 있지 않으면 SDK가 401(domain mismatched)로 차단됩니다.
-          <br />
-          <a href="https://developers.kakao.com" target="_blank" rel="noreferrer" className="font-semibold text-[#C0306B] underline">
-            developers.kakao.com
-          </a>{' '}
-          → 내 애플리케이션 → 앱 설정 → 플랫폼 → Web에 위 주소를 추가한 뒤 새로고침하세요.
-          네트워크 차단(방화벽·오프라인)일 수도 있습니다 — 개발자도구 콘솔의 [KakaoMap] 메시지를 확인하세요.
+      <div className={`flex ${shapeClass} flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#F5C2C0] bg-[#FFF5F8] p-6 text-center`}>
+        <div className="text-sm font-semibold text-[#BE2E31]">지도를 불러오지 못했습니다 (도메인 미등록 또는 네트워크 차단)</div>
+        <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#5A6478]">
+          잠시 후 새로고침하시거나 운영자에게 문의해 주세요.
         </p>
       </div>
     );
@@ -324,13 +303,13 @@ export function KakaoMap({ stops, onDragEnd, shape = 'wide' }: KakaoMapProps) {
 
   if (indexed.length === 0) {
     return (
-      <div className={`flex ${shapeClass} items-center justify-center rounded-2xl border border-[#E7E2D5] bg-white text-sm text-[#6B7280]`}>
-        장소에 좌표를 설정하면 지도에 순서대로 표시됩니다 (검색 또는 마커 드래그)
+      <div className={`flex ${shapeClass} items-center justify-center rounded-2xl border border-[#E4E7EE] bg-white text-sm text-[#5A6478]`}>
+        장소를 검색해 좌표를 넣으시면 지도에 순서대로 표시됩니다
       </div>
     );
   }
 
-  return <div ref={ref} className={`${shapeClass} rounded-2xl border border-[#E7E2D5]`} />;
+  return <div ref={ref} className={`${shapeClass} rounded-2xl border border-[#E4E7EE]`} />;
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -128,9 +128,10 @@
     @apply bg-background text-foreground;
     /* 한국어 시스템 폰트 우선 + Geist 폴백 (외부 CDN 0 — 네트워크 차단·CDN 장애 영향 없음) */
     font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", var(--font-geist-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    /* 한국어 어절 보존 + 영문/URL은 자르기 + 약물 줄 시작 금지 */
+    /* 한국어 어절 보존 + 긴 URL만 줄바꿈. anywhere는 min-content를 1글자로 줄여
+       좁은 표 셀에서 금액·시각이 "₩650, 000"·"0/9:/0/0"처럼 쪼개졌다(2026-12 실측) → break-word */
     word-break: keep-all;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     line-break: strict;
     /* 좁은 viewport에서 의도치 않은 가로 스크롤 차단 (375px iPhone SE 등) */
     overflow-x: clip;
@@ -155,7 +156,7 @@
   }
   /* 정제된 focus ring — 분홍 브랜드 일관 */
   *:focus-visible {
-    outline: 2px solid #C0306B;
+    outline: 2px solid #B73564;
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -184,9 +185,9 @@
 /* ───────────── 디자인 토큰 + 컴포넌트 미세 모션 ───────────── */
 @layer components {
   /* 카드 elevation 단계 — sm/md/lg (Linear/Stripe 톤) */
-  .elev-sm { box-shadow: 0 1px 2px rgba(31, 41, 55, 0.06), 0 1px 1px rgba(31, 41, 55, 0.04); }
-  .elev-md { box-shadow: 0 4px 6px -1px rgba(31, 41, 55, 0.08), 0 2px 4px -2px rgba(31, 41, 55, 0.06); }
-  .elev-lg { box-shadow: 0 10px 24px -3px rgba(31, 41, 55, 0.10), 0 4px 8px -2px rgba(31, 41, 55, 0.06); }
+  .elev-sm { box-shadow: 0 1px 2px rgba(29, 36, 51, 0.06), 0 1px 1px rgba(29, 36, 51, 0.04); }
+  .elev-md { box-shadow: 0 4px 6px -1px rgba(29, 36, 51, 0.08), 0 2px 4px -2px rgba(29, 36, 51, 0.06); }
+  .elev-lg { box-shadow: 0 10px 24px -3px rgba(29, 36, 51, 0.10), 0 4px 8px -2px rgba(29, 36, 51, 0.06); }
 
   /* 카드 hover 미세 lift — translateY + 부드러운 그림자. transform만 → 레이아웃 변화 없음 */
   .card-hover {
@@ -194,29 +195,90 @@
   }
   .card-hover:hover {
     transform: translateY(-1px);
-    box-shadow: 0 8px 16px -4px rgba(190, 24, 93, 0.10), 0 4px 8px -2px rgba(31, 41, 55, 0.06);
+    box-shadow: 0 8px 16px -4px rgba(183, 53, 100, 0.10), 0 4px 8px -2px rgba(29, 36, 51, 0.06);
   }
 
-  /* 버튼 미세 모션 (글로벌 button) — translateY active feedback */
+  /* 버튼 공통 모션 — 확대(scale) 대신 색 변화 + 누름 피드백(150ms). 비활성은 커서로 명시 */
   button {
-    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, color 150ms ease, border-color 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+  }
+  button:hover:not(:disabled) {
+    filter: brightness(0.96);
   }
   button:active:not(:disabled) {
     transform: translateY(1px);
   }
+  button:disabled {
+    cursor: not-allowed;
+  }
 
-  /* 헤더 sticky backdrop — 더 정제된 블러 + 미세 그라데이션 */
-  header.sticky {
-    background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.78) 100%);
-    backdrop-filter: saturate(180%) blur(14px);
-    -webkit-backdrop-filter: saturate(180%) blur(14px);
+  /* 헤더 sticky 배경은 page.tsx inline(PAL.surface 불투명)이 단일 정의 — 블러 제거(합성 비용·fixed 기준점 왜곡) */
+
+  /* 섹션 제목 SVG 아이콘 칩 */
+  .sec-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+  }
+
+  /* 말풍선 도움말 (InfoTip) — ? 버튼 + 진한 잉크 말풍선 */
+  .infotip-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    min-width: 1.125rem !important;
+    min-height: 1.125rem !important;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    color: #7252C3;
+    background: #EFECFF;
+    cursor: help;
+    position: relative;
+  }
+  /* 시각 크기는 18px 유지, 터치 영역은 투명 확장으로 32px 확보 */
+  .infotip-btn::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .infotip-btn:hover, .infotip-btn[aria-expanded="true"] {
+    color: #FFFFFF;
+    background: #7252C3;
+    filter: none;
+  }
+  .infotip-bubble {
+    position: fixed;
+    z-index: 1000;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.75rem;
+    background: #1D2433;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.6;
+    letter-spacing: -0.003em;
+    box-shadow: 0 12px 28px -6px rgba(29, 36, 51, 0.35);
+    pointer-events: none;
+    animation: infotip-in 140ms ease-out;
+  }
+  @keyframes infotip-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 
   /* 입력 focus 디테일 — 분홍 ring + 미세 inset */
   input:focus-visible, select:focus-visible, textarea:focus-visible {
     outline: none;
-    border-color: #C0306B !important;
-    box-shadow: 0 0 0 3px rgba(192, 48, 107, 0.18);
+    border-color: #B73564 !important;
+    box-shadow: 0 0 0 3px rgba(183, 53, 100, 0.18);
   }
 
   /* 일정 카드 사이 이동 화살표 — 버스가 좌→우로 달리는 ambient 모션.
@@ -302,7 +364,7 @@
   /* sticky 헤더 인쇄 시 정적 배치 */
   header.sticky {
     position: static !important;
-    border-bottom: 1px solid #E7E2D5 !important;
+    border-bottom: 1px solid #E4E7EE !important;
   }
 
   /* 카드 그림자·overflow 제거 (인쇄 시 잉크 절약 + 잘림 방지) */
@@ -355,6 +417,19 @@
   /* 매트릭스 등 넓은 표는 폰트를 약간 줄여 세로 A4 폭에 수용 (잘림 방지) */
   .overflow-x-auto table {
     font-size: 9pt !important;
+  }
+
+  /* 접힌 설명(details)도 PDF에 모두 출력 — "계산 방식 자세히 보기" 누락 방지 */
+  details > *:not(summary) {
+    display: block !important;
+  }
+  details > summary {
+    display: none !important;
+  }
+  /* Chrome 131+ 는 접힌 내용을 ::details-content 로 숨김 — 별도 규칙(미지원 브라우저에서 위 규칙 무효화 방지) */
+  details::details-content {
+    content-visibility: visible !important;
+    display: block !important;
   }
 
   /* 인쇄용 지도 이미지 — 가로폭 최대 + 한 페이지에 수용 */

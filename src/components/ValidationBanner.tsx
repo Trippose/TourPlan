@@ -25,7 +25,7 @@ function computeIssues(ctx: ValidationContext): Issue[] {
     issues.push({ level: 'warn', text: '패키지 상품명 미입력 — PDF/Excel 견적서 표지에 표시 안 됨' });
   }
   if (ctx.partyTotal === 0) {
-    issues.push({ level: 'warn', text: '인원 0명 — BEP·매트릭스·1인 원가 계산 불가' });
+    issues.push({ level: 'warn', text: '인원 0명 — BEP·수익표·1인 원가 계산 불가' });
   }
   if (ctx.vehiclesCount === 0 && ctx.partyTotal > 0) {
     issues.push({ level: 'warn', text: '차량 미선택 — 그룹 공통 원가에 차량비 0원으로 반영' });
@@ -49,12 +49,12 @@ function computeIssues(ctx: ValidationContext): Issue[] {
 }
 
 const PAL = {
-  amberPale: '#F9E9C9',
-  amber: '#B27821',
-  violetPale: '#E4DCF6',
-  violet: '#6E37CC',
-  emerald: '#138060',
-  emeraldPale: '#CDEDDB',
+  amberPale: '#FFF4CB',
+  amber: '#7D6915',
+  violetPale: '#EFECFF',
+  violet: '#7252C3',
+  emerald: '#177858',
+  emeraldPale: '#D5FAE9',
 };
 
 export function ValidationBanner({ ctx }: { ctx: ValidationContext }) {

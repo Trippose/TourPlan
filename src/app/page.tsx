@@ -16,7 +16,7 @@ const KakaoMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[420px] items-center justify-center rounded-2xl border border-[#E7E2D5] bg-white text-sm text-[#6B7280]">
+      <div className="flex h-[420px] items-center justify-center rounded-2xl border border-[#E4E7EE] bg-white text-sm text-[#5A6478]">
         지도 로드 중…
       </div>
     ),
@@ -27,7 +27,7 @@ const CampaignSimulator = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-2xl border bg-white p-6 text-center text-sm text-[#6B7280]">
+      <div className="rounded-2xl border bg-white p-6 text-center text-sm text-[#5A6478]">
         캠페인 시뮬레이터 로드 중…
       </div>
     ),
@@ -37,10 +37,17 @@ import { PWAInstallPrompt } from '@/components/PWAInstallPrompt';
 import { WelcomeGuide } from '@/components/WelcomeGuide';
 import { Chatbot } from '@/components/Chatbot';
 import { AuthKeepAlive } from '@/components/AuthKeepAlive';
-import { ShareModal } from '@/components/ShareModal';
-import { LibraryModal } from '@/components/LibraryModal';
+// 공유(QR 라이브러리 포함)·보관함 모달은 열 때만 필요 — 지연 로딩으로 첫 화면 JS에서 제외
+const ShareModal = dynamic(() => import('@/components/ShareModal').then((m) => ({ default: m.ShareModal })), { ssr: false });
+const LibraryModal = dynamic(() => import('@/components/LibraryModal').then((m) => ({ default: m.LibraryModal })), { ssr: false });
 import { HeaderMenu } from '@/components/HeaderMenu';
 import { ValidationBanner } from '@/components/ValidationBanner';
+import { InfoTip } from '@/components/InfoTip';
+import {
+  BookOpen, Bus, Camera, Clock, Flag, FlagTriangleRight, Grid3x3, Languages, Lightbulb,
+  Map as MapIcon, Package, Route, Signpost, Store, Tag, Target, Ticket, Users, Utensils,
+  type LucideIcon,
+} from 'lucide-react';
 import { analyzeChannels, computeCost, DEFAULT_CHANNELS } from '@/lib/pricing';
 import type {
   CalculationInput,
@@ -84,36 +91,41 @@ const LANGUAGES = [
   '러시아어',
 ];
 
-// 통일 파스텔×진한 팔레트 — OKLCH 기반 채도·명도 정렬 (Linear/Stripe/Notion 톤 참조)
-// 진한색 모두 L≈42 ± 3 / 채도 일관, 파스텔 모두 L≈93 ± 1 / 채도 ≈ 0.04 (어울리는 조합 보장)
-// WCAG 2.2 AA — 모든 진한색은 흰 배경 대비 4.5:1 이상 확보 (텍스트·아이콘 사용 가능)
+// 산뜻한 파스텔 팔레트 (2026-12 리프레시) — 쿨 화이트 바탕 + 로즈·민트·라벤더·스카이·애프리콧·버터.
+// 진한색은 흰 배경·자기 파스텔·페이지 배경 3면 모두 WCAG 대비 4.82:1 이상(상대휘도 공식 실측).
+// 사용 규칙: 면적 60 중립(bg·surface) / 30 파스텔(칩·연한 바탕) / 10 진한색(CTA·판단 숫자).
+// 의미 고정: rose=브랜드·관광, red=손실·위험(브랜드와 분리), emerald=흑자·도착, amber=주의·고정·경유.
 const PAL = {
-  bg: '#FAF7F2',       // 따뜻한 크림 (배경)
+  bg: '#F7F8FB',       // 쿨 화이트 (배경)
   surface: '#FFFFFF',
-  line: '#E7E2D5',     // 톤 일치 보더
-  ink: '#1F2937',
-  inkSoft: '#4B5563',
-  mute: '#52606D',     // 보조 정보 가독성 (WCAG AA 4.5:1 확보)
-  // ── 진한색 (foreground·아이콘·강조) — L 약 42, 채도 일관 ──
-  rose:    '#C0306B',  // 브랜드 1차 (rose-600 정렬)
-  emerald: '#138060',  // 성공·흑자·도착 (emerald-700 정렬)
-  violet:  '#6E37CC',  // 정보·실시간·체험 (violet-700 정렬)
-  amber:   '#B27821',  // 출발 (amber-700 정렬)
-  orange:  '#C45A33',  // 식사 (orange-700 정렬)
-  yellow:  '#A38420',  // 경유 (yellow-700 정렬)
-  teal:    '#0F807A',  // 체류 — 출발/도착과 명확히 구분 (teal-700 정렬)
-  // ── 파스텔 (배경·칩) — L 약 93, 채도 약 0.04 일관 ──
-  rosePale:    '#FBE0E8',
-  emeraldPale: '#CDEDDB',
-  violetPale:  '#E4DCF6',
-  amberPale:   '#F9E9C9',
-  orangePale:  '#FCDFCE',
-  yellowPale:  '#F7EBC4',
-  tealPale:    '#CCEDEB',
+  line: '#E4E7EE',
+  ink: '#1D2433',      // 본문 15.53:1
+  inkSoft: '#424B5E',  // 보조 본문 8.75:1
+  mute: '#5A6478',     // 메타 정보 5.95:1
+  // ── 진한색 (글자·아이콘·강조) ──
+  rose:    '#B73564',  // 브랜드 · 관광
+  emerald: '#177858',  // 민트 — 흑자 · 도착
+  violet:  '#7252C3',  // 라벤더 — 정보 · 체험
+  amber:   '#7D6915',  // 버터 — 주의 · 시각 고정
+  orange:  '#9E5416',  // 애프리콧 — 식사
+  yellow:  '#7D6915',  // 버터 — 경유
+  teal:    '#60697B',  // 슬레이트 — 체류(중립)
+  sky:     '#0E6F9F',  // 스카이 — 출발
+  red:     '#BE2E31',  // 손실 · 위험
+  // ── 파스텔 (배경·칩) ──
+  rosePale:    '#FFE8ED',
+  emeraldPale: '#D5FAE9',
+  violetPale:  '#EFECFF',
+  amberPale:   '#FFF4CB',
+  orangePale:  '#FEECE1',
+  yellowPale:  '#FFF4CB',
+  tealPale:    '#ECF0F8',
+  skyPale:     '#DFF2FE',
+  redPale:     '#FEE7E4',
 } as const;
 
 const STOP_META: Record<StopType, { label: string; color: string; bg: string; hasPrice: boolean }> = {
-  departure: { label: '출발', color: PAL.amber, bg: PAL.amberPale, hasPrice: false },
+  departure: { label: '출발', color: PAL.sky, bg: PAL.skyPale, hasPrice: false },
   waypoint: { label: '경유', color: PAL.yellow, bg: PAL.yellowPale, hasPrice: false },
   sight: { label: '관광', color: PAL.rose, bg: PAL.rosePale, hasPrice: true },
   meal: { label: '식사', color: PAL.orange, bg: PAL.orangePale, hasPrice: true },
@@ -269,7 +281,11 @@ const DEFAULT_CHANNEL_STATE: ChannelState[] = DEFAULT_CHANNELS.map((c) => ({
   enabled: true,
 }));
 
-const won = (n: number) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
+// 음수는 "−₩500,000" (회계 표기) — "₩-500,000"은 부호를 놓치기 쉽다
+const won = (n: number) => {
+  const r = Math.round(n);
+  return r < 0 ? `−₩${Math.abs(r).toLocaleString('ko-KR')}` : `₩${r.toLocaleString('ko-KR')}`;
+};
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
 // 차종 이름에서 "N인승" 숫자 추출 — 매칭 실패 시 null
 // 예: "카니발 9인승" → 9, "45인승 버스" → 45, "그랜버드 40인승" → 40
@@ -296,6 +312,12 @@ const parseHHMM = (s: string): number | null => {
 // 원형 숫자 ① ~ ㉚ (1~30). 30 초과 시 일반 숫자.
 const CIRCLE_NUMS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚';
 const circleNum = (n: number): string => (n >= 1 && n <= CIRCLE_NUMS.length ? CIRCLE_NUMS[n - 1] : `${n}.`);
+
+const pinFailMsg = (reason: string | undefined, action: '불러올' | '삭제할') =>
+  reason === 'rate-limited' ? '⚠ 비밀번호 시도가 많습니다 — 1분 후 다시 시도해 주세요'
+    : reason === 'unauthorized' ? '⚠ 로그인이 만료되었습니다 — 새로고침 후 다시 로그인해 주세요'
+      : reason === 'server-error' ? '⚠ 서버에 일시적인 문제가 있습니다 — 잠시 후 다시 시도해 주세요'
+        : `⚠ 비밀번호가 일치하지 않습니다 — ${action} 수 없습니다`;
 
 // ──────────────── 페이지 ────────────────
 export default function BuilderPage() {
@@ -398,7 +420,8 @@ export default function BuilderPage() {
       setSessionChecked(true);
     } else {
       fetch('/api/auth/logout', { method: 'POST' }).finally(() => {
-        window.location.replace('/login');
+        // 공유 링크(#q=…)로 들어온 경우 로그인 후 견적이 복원되도록 해시를 보존한다
+        window.location.replace('/login' + (window.location.hash.startsWith('#q=') ? window.location.hash : ''));
       });
     }
   }, []);
@@ -639,13 +662,23 @@ export default function BuilderPage() {
 
   // 보관함 — 불러오기 (PIN 설정 항목은 비밀번호 일치 시에만 불러옴. 현재 작업은 덮어쓰여진다)
   const handleLoadFromLibrary = async (item: LibraryItem, pin: string) => {
-    if (!(await verifyLibraryPin(item, pin))) {
-      setStorageMsg('⚠ 비밀번호가 일치하지 않습니다 — 불러올 수 없습니다');
-      setTimeout(() => setStorageMsg(null), 3000);
+    const v = await verifyLibraryPin(item, pin);
+    if (!v.ok) {
+      setStorageMsg(v.mode === 'offline'
+        ? '⚠ 서버에 연결할 수 없어 비밀번호를 확인하지 못했습니다 — 잠시 후 다시 시도해 주세요'
+        : pinFailMsg(v.reason, '불러올'));
+      setTimeout(() => setStorageMsg(null), 3500);
+      return;
+    }
+    // 본문이 없으면(다른 사용자가 방금 삭제 등) 빈 양식으로 덮어쓰지 않는다(적대 검증 M7)
+    const loaded = v.data ?? item.data;
+    if (loaded == null) {
+      setStorageMsg('⚠ 상품 내용을 불러오지 못했습니다 — 보관함을 다시 열어 목록을 새로고침해 주세요');
+      setTimeout(() => setStorageMsg(null), 3500);
       return;
     }
     if (typeof window !== 'undefined' && !window.confirm('현재 작업 중인 견적을 보관함 항목으로 교체합니다. 저장하지 않은 변경은 사라집니다. 계속할까요?')) return;
-    applyPayload((item.data ?? {}) as Record<string, unknown>);
+    applyPayload(loaded as Record<string, unknown>);
     setShowLibraryModal(false);
     setStorageMsg(`✓ "${item.name}" 불러옴 (현재 작업을 대체함)`);
     setTimeout(() => setStorageMsg(null), 3000);
@@ -654,13 +687,24 @@ export default function BuilderPage() {
   // 보관함 — 삭제 (PIN 설정된 항목은 4자리 비밀번호 일치 시에만 삭제)
   const handleDeleteFromLibrary = async (id: string, pin: string) => {
     const item = libraryItems.find((i) => i.id === id);
-    if (item && !(await verifyLibraryPin(item, pin))) {
-      setStorageMsg('⚠ 비밀번호가 일치하지 않습니다 — 삭제할 수 없습니다');
-      setTimeout(() => setStorageMsg(null), 3000);
-      return;
+    if (item) {
+      const v = await verifyLibraryPin(item, pin);
+      if (!v.ok) {
+        setStorageMsg(pinFailMsg(v.reason, '삭제할'));
+        setTimeout(() => setStorageMsg(null), 3500);
+        return;
+      }
     }
-    const { items } = await deleteFromLibrarySmart(id);
+    const { items, error } = await deleteFromLibrarySmart(id, pin);
     setLibraryItems(items);
+    if (error) {
+      setStorageMsg(
+        error === 'pin-mismatch' || error === 'rate-limited' || error === 'unauthorized' ? pinFailMsg(error, '삭제할')
+          : error === 'network' ? '⚠ 서버에 연결할 수 없어 이 기기에서만 삭제했습니다 — 다음에 보관함을 열면 다시 보일 수 있습니다'
+            : '⚠ 서버 삭제에 실패했습니다 — 잠시 후 다시 시도하세요',
+      );
+      setTimeout(() => setStorageMsg(null), 4000);
+    }
   };
 
   // 보관함 열기 (목록 새로고침 후 모달 오픈)
@@ -724,12 +768,12 @@ export default function BuilderPage() {
         partySharedTotal: cost.partySharedTotal,
         salePrice,
         channels: activeChannels.length > 0 ? activeChannels : DEFAULT_CHANNELS,
-        includeBepRows: true, // 채널별 BEP 인원을 매트릭스에 별도 행으로 자동 삽입·강조
+        includeBepRows: true, // 채널별 BEP 인원을 수익표에 별도 행으로 자동 삽입·강조
       }),
     [cost, salePrice, activeChannels],
   );
 
-  // 각 채널별 "첫 흑자 도달 인원" — 매트릭스 cell 강조용 (BEP와 동일하지만 표시 위치 명확)
+  // 각 채널별 "첫 흑자 도달 인원" — 수익표 cell 강조용 (BEP와 동일하지만 표시 위치 명확)
   const firstProfitablePaxByChannel = useMemo(() => {
     const map = new Map<string, number>();
     for (const row of channelAnalysis.matrix) {
@@ -801,21 +845,21 @@ export default function BuilderPage() {
   const insights = useMemo<Insight[]>(() => {
     const out: Insight[] = [];
     if (partyTotal === 0) {
-      out.push({ level: 'info', text: '인원을 입력하면 채널별 손익분기를 자동 계산합니다.' });
+      out.push({ level: 'info', text: '인원을 입력하시면 몇 명부터 남는지(손익분기)를 바로 계산해 드립니다.' });
     }
     if (stops.length === 0) {
-      out.push({ level: 'info', text: '관광 일정을 추가하면 동선·체류시간·이동시간이 자동 산출됩니다.' });
+      out.push({ level: 'info', text: '관광 일정을 추가하시면 이동시간과 전체 소요시간을 자동으로 계산해 드립니다.' });
     }
     if (vehicles.length > 0 && partyTotal > 0) {
       if (totalSeats < partyTotal) {
         out.push({
           level: 'critical',
-          text: `차량 좌석 ${partyTotal - totalSeats}석 부족 — 차량 추가 또는 인원 조정 필요`,
+          text: `좌석이 ${partyTotal - totalSeats}석 부족합니다 — 차량을 추가하시거나 인원을 줄여 주세요.`,
         });
       } else {
         out.push({
           level: 'good',
-          text: `좌석 ${totalSeats}석 / 인원 ${partyTotal}명 · 여유 ${seatGap}석`,
+          text: `좌석 충분 — ${totalSeats}석에 ${partyTotal}명, ${seatGap}석 여유가 있습니다.`,
         });
       }
     }
@@ -824,18 +868,18 @@ export default function BuilderPage() {
       if (bep === null) {
         out.push({
           level: 'critical',
-          text: '모든 채널에서 손익분기 도달 불가 — 판매가 인상 또는 1인 원가 절감 필요',
+          text: '지금 가격으로는 몇 명을 모아도 손해입니다 — 판매가를 올리시거나 원가를 줄여 주세요.',
         });
       } else if (partyTotal > 0) {
         if (partyTotal >= bep) {
           out.push({
             level: 'good',
-            text: `현재 ${partyTotal}명 · 최선 채널 BEP ${bep}명 충족 — 수익 발생 구간 진입`,
+            text: `현재 ${partyTotal}명으로 이익이 납니다 — 가장 유리한 채널 기준 ${bep}명부터 흑자입니다.`,
           });
         } else {
           out.push({
             level: 'warn',
-            text: `현재 ${partyTotal}명 · BEP ${bep}명까지 ${bep - partyTotal}명 추가 필요`,
+            text: `아직 손해 구간입니다 — ${bep - partyTotal}명을 더 모으시면(총 ${bep}명) 흑자가 됩니다.`,
           });
         }
       }
@@ -843,15 +887,15 @@ export default function BuilderPage() {
     if (cost.zeroHeadcount && cost.partySharedTotal > 0) {
       out.push({
         level: 'warn',
-        text: '인원 0명 — 공통비(차량·가이드)가 1인 원가에 미분배됨',
+        text: '인원이 0명이라 차량·가이드 비용이 1인 원가에 아직 나뉘지 않았습니다.',
       });
     }
     if (itinerary.totalMin > 0) {
       const h = itinerary.totalMin / 60;
       if (h > 12)
-        out.push({ level: 'warn', text: `전체 일정 ${h.toFixed(1)}시간 — 풀데이 한도 초과, 1박 추가 권장` });
+        out.push({ level: 'warn', text: `전체 일정이 ${formatMin(itinerary.totalMin)}로 하루 일정으로는 깁니다 — 1박 추가를 검토해 주세요.` });
       else if (h > 0 && partyTotal > 0)
-        out.push({ level: 'info', text: `전체 일정 ${h.toFixed(1)}시간 (체류시간 ${formatMin(itinerary.totalStayMin)} + 이동시간 ${formatMin(itinerary.totalTravelMin)})` });
+        out.push({ level: 'info', text: `전체 일정 ${formatMin(itinerary.totalMin)} (머무는 시간 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)})` });
     }
     const reached = channelAnalysis.bep.byChannel.filter((b) => b.breakEvenN !== null);
     if (reached.length >= 2 && salePrice > 0) {
@@ -861,7 +905,7 @@ export default function BuilderPage() {
       const wn = channels.find((c) => c.code === worst.channelCode)?.name ?? worst.channelCode;
       out.push({
         level: 'info',
-        text: `채널 우위 — ${bn} BEP ${best.breakEvenN}명 · ${wn} BEP ${worst.breakEvenN}명 (차이 ${worst.breakEvenN! - best.breakEvenN!}명)`,
+        text: `${bn}로 팔면 ${best.breakEvenN}명, ${wn}로 팔면 ${worst.breakEvenN}명부터 흑자입니다(${worst.breakEvenN! - best.breakEvenN!}명 차이).`,
       });
     }
     return out;
@@ -939,7 +983,7 @@ export default function BuilderPage() {
     setGuides((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const patchChannel = (code: string, p: Partial<ChannelState>) =>
     setChannels((rs) => rs.map((c) => (c.code === code ? { ...c, ...p } : c)));
-  // 신규 채널 추가 — 사용자 정의 이름·수수료·카드%로 매트릭스 확장
+  // 신규 채널 추가 — 사용자 정의 이름·수수료·카드%로 수익표 확장
   const addChannel = () => {
     if (channels.length >= 10) return; // 상한
     const code = `custom-${Date.now()}`;
@@ -1092,14 +1136,14 @@ export default function BuilderPage() {
         if (s.succeeded > 0) {
           setKakaoMsg({
             ok: s.failed === 0,
-            text: `🚗 실시간 교통 자동 반영 — ${s.succeeded}/${s.total} 구간${s.failed > 0 ? ` (실패 ${s.failed} 추정값 유지)` : ''}${lockedSkipped > 0 ? ` · 고정 ${lockedSkipped} 제외` : ''}`,
+            text: `실시간 교통 자동 반영 — ${s.total}개 구간 중 ${s.succeeded}개 갱신${s.failed > 0 ? ` (${s.failed}개 구간은 예상 시간 유지)` : ''}${lockedSkipped > 0 ? ` · 고정 ${lockedSkipped}개 제외` : ''}`,
           });
           setTimeout(() => setKakaoMsg(null), 2800);
         }
       } else {
         setKakaoMsg({
           ok: s.failed === 0,
-          text: `카카오 모빌리티 갱신 완료 — 성공 ${s.succeeded}/${s.total}${s.failed > 0 ? ` (실패 ${s.failed}건, 실패한 leg는 자동 추정값 유지)` : ''}${lockedSkipped > 0 ? ` · 고정 ${lockedSkipped}건 제외` : ''}`,
+          text: `실시간 교통 반영 — ${s.total}개 구간 중 ${s.succeeded}개 갱신${s.failed > 0 ? ` (${s.failed}개 구간은 조회되지 않아 예상 시간 유지)` : ''}${lockedSkipped > 0 ? ` · 고정한 ${lockedSkipped}개 구간 제외` : ''}`,
         });
       }
     } catch (e) {
@@ -1126,7 +1170,7 @@ export default function BuilderPage() {
   // 세션 마커 확인 전에는 빌더를 렌더하지 않는다 — 창 닫고 다시 열 때 이전 견적이 노출되는 것 방지.
   if (!sessionChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-sm" style={{ color: '#52606D' }}>
+      <div className="flex min-h-screen items-center justify-center bg-white text-sm" style={{ color: '#5A6478' }}>
         불러오는 중…
       </div>
     );
@@ -1136,7 +1180,7 @@ export default function BuilderPage() {
     <div className="min-h-screen" style={{ backgroundColor: PAL.bg, color: PAL.ink }}>
       {/* backdrop-blur 제거 — filter가 자식 fixed 요소(도우미 패널)의 기준(containing block)을
           헤더로 가둬 위치가 깨졌다. 배경은 반투명(rgba 0.95)로 유지해 가독성 확보. */}
-      <header className="sticky top-0 z-10 border-b" style={{ borderColor: PAL.line, backgroundColor: 'rgba(255,255,255,0.95)' }}>
+      <header className="sticky top-0 z-10 border-b" style={{ borderColor: PAL.line, backgroundColor: PAL.surface }}>
         <div className="mx-auto flex max-w-[1920px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-4 sm:py-3 lg:px-6">
           <div className="min-w-0 flex-1">
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wider" style={{ backgroundColor: PAL.emeraldPale, color: PAL.emerald }}>
@@ -1144,8 +1188,8 @@ export default function BuilderPage() {
             </span>
             <h1 className="truncate text-base font-bold tracking-tight sm:mt-1 sm:text-xl">
               투어 <span style={{ color: PAL.rose }}>단가 빌더</span>
-              <span className="ml-2 hidden text-xs font-normal sm:inline" style={{ color: PAL.mute }}>
-                v2.1 엔진 · 글로벌 톤
+              <span className="ml-2 hidden text-xs font-medium sm:inline" style={{ color: PAL.mute }}>
+                원가 · 손익분기 · 채널 수익을 한 화면에서
               </span>
             </h1>
           </div>
@@ -1165,9 +1209,9 @@ export default function BuilderPage() {
               }}
               title={
                 saveStatus === 'saved'
-                  ? '모든 변경이 로컬에 저장됨'
+                  ? '모든 변경이 이 브라우저에 자동 저장됨'
                   : saveStatus === 'dirty'
-                  ? '변경 중 — 800ms 후 자동 저장'
+                  ? '변경 중 — 입력을 멈추면 1초 안에 자동 저장'
                   : '저장 상태 대기'
               }
               aria-live="polite"
@@ -1222,7 +1266,7 @@ export default function BuilderPage() {
                   icon: '❓',
                   color: PAL.violet,
                   onClick: () => setForceGuide((s) => !s),
-                  description: '5스텝 빠른 시작 가이드를 다시 보기 (단축키: ?)',
+                  description: '5단계 빠른 시작 가이드 다시 보기 (단축키 ?)',
                 },
                 {
                   id: 'share',
@@ -1279,13 +1323,16 @@ export default function BuilderPage() {
                   color: PAL.rose,
                   emphasized: true,
                   onClick: async () => {
-                    if (!confirm('로그아웃하시겠습니까? (입력값은 브라우저에 그대로 유지됩니다)')) return;
+                    if (!confirm('로그아웃하시겠습니까? 다시 로그인하면 작업 중이던 입력은 비워집니다. 보관이 필요한 견적은 먼저 상품 보관함에 저장해 주세요.')) return;
                     try {
                       await fetch('/api/auth/logout', { method: 'POST' });
-                    } catch {}
+                    } catch (err) {
+                      // 서버 로그아웃 실패여도 세션 마커를 지워 이 탭은 로그인 화면으로 보낸다(쿠키는 1시간 후 자동 만료)
+                      console.warn('[logout] 서버 로그아웃 요청 실패:', err);
+                    }
                     if (typeof window !== 'undefined') window.location.href = '/login';
                   },
-                  description: '현재 세션 종료 — /login 페이지로 이동',
+                  description: '현재 세션 종료 — 로그인 화면으로 이동',
                 },
               ]}
               extras={
@@ -1322,21 +1369,19 @@ export default function BuilderPage() {
             salePrice,
           }}
         />
-        {/* 플랫폼 소개 카피 — PC는 상단(lg 이상에서만 표시) */}
-        <PlatformPitch placement="top" />
 
         {/* 공유 모달 — URL + QR */}
-        <ShareModal
+        {showShareModal && <ShareModal
           open={showShareModal}
           onClose={() => setShowShareModal(false)}
           payload={{
             packageName, productType, nights, partyTiered, totalPax, adult, youth, child, infant,
             vehicles, guides, stops, startTime, salePrice, channels,
           }}
-        />
+        />}
 
         {/* 견적 보관함 — 이름 붙여 저장 + 목록 불러오기·삭제 (구 슬롯 대체) */}
-        <LibraryModal
+        {showLibraryModal && <LibraryModal
           open={showLibraryModal}
           onClose={() => setShowLibraryModal(false)}
           items={libraryItems}
@@ -1345,49 +1390,8 @@ export default function BuilderPage() {
           onLoad={handleLoadFromLibrary}
           onDelete={handleDeleteFromLibrary}
           onNew={handleNewQuote}
-        />
+        />}
 
-        {/* 빈 상태 — 첫 진입 시 시작 가이드 (어떤 입력도 안 됐을 때) */}
-        {!packageName && partyTotal === 0 && stops.length === 0 && vehicles.length === 0 && guides.length === 0 && salePrice === 0 && (
-          <div
-            className="rounded-2xl border-2 border-dashed p-5"
-            style={{ borderColor: PAL.violet, backgroundColor: PAL.violetPale }}
-          >
-            <div className="mb-3 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black tracking-wider" style={{ backgroundColor: PAL.violetPale, color: PAL.violet }}>
-                🎯 시작 가이드
-              </span>
-              <span className="text-sm font-bold" style={{ color: PAL.ink }}>
-                투어 패키지 견적을 4분 만에 완성하세요
-              </span>
-            </div>
-            <ol className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4" style={{ color: PAL.inkSoft }}>
-              <li className="rounded-lg bg-white p-3 border" style={{ borderColor: PAL.line }}>
-                <div className="text-xs font-black mb-1" style={{ color: PAL.violet }}>STEP 1 · 30초</div>
-                <div className="font-bold">패키지명 + 인원 입력</div>
-                <div className="mt-1 text-xs">최상단 큰 박스에 상품명, 인원 카드에 총원 (또는 구분 모드)</div>
-              </li>
-              <li className="rounded-lg bg-white p-3 border" style={{ borderColor: PAL.line }}>
-                <div className="text-xs font-black mb-1" style={{ color: PAL.violet }}>STEP 2 · 1분</div>
-                <div className="font-bold">차량 · 가이드 · 판매가</div>
-                <div className="mt-1 text-xs">+ 차량 / + 가이드 클릭, 1일 단가 + 운영 일수. 판매가는 VAT 포함</div>
-              </li>
-              <li className="rounded-lg bg-white p-3 border" style={{ borderColor: PAL.line }}>
-                <div className="text-xs font-black mb-1" style={{ color: PAL.violet }}>STEP 3 · 2분</div>
-                <div className="font-bold">일정 카드 + 좌표</div>
-                <div className="mt-1 text-xs">색상 버튼으로 출발·관광·식사·도착 추가. 카드 안 🔍 검색으로 좌표 자동 채움</div>
-              </li>
-              <li className="rounded-lg bg-white p-3 border" style={{ borderColor: PAL.line }}>
-                <div className="text-xs font-black mb-1" style={{ color: PAL.violet }}>STEP 4 · 30초</div>
-                <div className="font-bold">결과 확인 · 의사결정</div>
-                <div className="mt-1 text-xs">매트릭스의 🎯 BEP 행 + ⭐ 첫 흑자 셀 + 운영 권장 텍스트 자동 산출</div>
-              </li>
-            </ol>
-            <div className="mt-3 text-xs" style={{ color: PAL.mute }}>
-              💾 입력 즉시 자동 저장 — 새로고침해도 데이터 유지. 🚗 카카오 모빌리티로 실시간 차량 이동시간 갱신 가능.
-            </div>
-          </div>
-        )}
         {storageMsg && (
           <div
             className="rounded-lg border-l-4 px-3 py-2 text-sm font-semibold"
@@ -1399,15 +1403,16 @@ export default function BuilderPage() {
         {/* 패키지 상품명 */}
         <div className="grid gap-3">
           <div className="rounded-2xl border-2 bg-white p-4" style={{ borderColor: PAL.rose }}>
-            <label className="mb-2 flex items-center gap-2 text-sm font-bold" style={{ color: PAL.inkSoft }}>
-              <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-black tracking-wider" style={{ backgroundColor: PAL.rosePale, color: PAL.rose }}>
-                📋 패키지 상품명
-              </span>
-              <span className="text-xs font-normal" style={{ color: PAL.mute }}>
-                — 견적·매트릭스·의사결정 보고에 표시됩니다
-              </span>
-            </label>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <SecIcon icon={Package} tone="rose" />
+              <label htmlFor="package-name" className="text-base font-bold" style={{ color: PAL.ink }}>
+                패키지 상품명
+              </label>
+              <InfoTip label="패키지 상품명" text="고객과 내부에서 부르는 상품 이름을 입력해 주세요. 견적서(PDF·Excel)와 수익 보고 문장에 그대로 표시됩니다. 예: 서울 시티투어 1일 (경복궁·남산·인사동)" />
+              <span className="text-xs font-medium" style={{ color: PAL.mute }}>견적서와 보고서에 표시됩니다</span>
+            </div>
             <input
+              id="package-name"
               type="text"
               value={packageName}
               onChange={(e) => setPackageName(e.target.value)}
@@ -1416,8 +1421,11 @@ export default function BuilderPage() {
               style={{ borderColor: PAL.line, color: PAL.ink }}
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Label className="text-xs font-bold" style={{ color: PAL.mute }}>유형</Label>
+              <Label htmlFor="product-type" className="text-xs font-bold" style={{ color: PAL.inkSoft }}>상품 유형</Label>
+              <InfoTip label="상품 유형" text="당일·숙박 여부를 선택해 주세요. 박수가 정해지면 일정이 일자(Day)별로 나뉘어 표시됩니다." />
               <select
+                id="product-type"
+                aria-label="상품 유형"
                 value={productType}
                 onChange={(e) => {
                   const v = e.target.value as typeof productType;
@@ -1483,10 +1491,10 @@ export default function BuilderPage() {
         {/* 큰 stat 5 */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <BigStat
-            label="1인 원가 (성인): 입장권, 식사, 체험 등"
+            label="1인 원가 (성인 기준)"
             value={cost.costPerAdult > 0 ? won(cost.costPerAdult) : '—'}
-            tone="rose"
-            tooltip="성인 1인 원가 = 인당 항목(관광 입장권 + 식사 + 체험비) + 공통비(차량 + 가이드)/인원. 모든 입력 금액은 VAT 포함 기준."
+            tone="ink"
+            tooltip="성인 1명에게 드는 비용입니다. 관광·식사·체험 가격 합계에 차량·가이드 비용을 인원으로 나눈 몫을 더한 값이며, 모든 금액은 부가세 포함 기준입니다."
             secondary={
               cost.costPerAdult > 0
                 ? `항목 ${won(cost.byTier.adult?.perPersonItems ?? 0)} + 공통 ${won(cost.perPersonShared)} (VAT 포함)`
@@ -1497,27 +1505,29 @@ export default function BuilderPage() {
           />
           {(() => {
             const otaBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'global-ota')?.breakEvenN ?? null;
+            const otaCh = channels.find((c) => c.code === 'global-ota');
+            const otaRatePct = otaCh ? ((otaCh.commission + otaCh.cardFee) * 100).toFixed(1).replace(/\.0$/, '') : '—';
             return (
               <BigStat
-                label="최선 BEP (글로벌 OTA 판매)"
+                label="안전 출발 인원"
                 value={otaBep !== null ? `${otaBep}명` : '—'}
-                tone="emerald"
+                tone={otaBep !== null && partyTotal >= otaBep ? 'emerald' : 'ink'}
                 secondary={
                   otaBep !== null
-                    ? `판매가 ${won(salePrice)} · 글로벌 OTA 수수료 30% 차감 후 ${otaBep}명부터 수익 발생 — 가장 보수적 기준`
+                    ? `글로벌 OTA(수수료 ${otaRatePct}%) 기준 ${otaBep}명부터 흑자${partyTotal > 0 ? (partyTotal >= otaBep ? ` · 현재 ${partyTotal}명 충족` : ` · 현재 ${partyTotal}명, ${otaBep - partyTotal}명 부족`) : ''}`
                     : salePrice === 0
-                      ? '판매가 입력 시 글로벌 OTA 기준 BEP 자동 계산'
-                      : '글로벌 OTA 비활성 또는 도달 불가 (수수료 차감 후 적자 구조)'
+                      ? '판매가를 입력하시면 자동으로 계산됩니다'
+                      : 'OTA 채널이 꺼져 있거나, 수수료 차감 후 적자가 되는 가격입니다'
                 }
-                tooltip="STEP 12 · 글로벌 OTA 등록 판매 기준 손익분기 인원. 수수료 30%로 가장 보수적인 채널이므로 이 BEP를 충족하면 자체 모객·자체 온라인 모든 채널에서 수익 발생이 보장됩니다."
+                tooltip={`글로벌 OTA로 판매할 때의 손익분기 인원입니다. OTA 수수료(현재 ${otaRatePct}%)가 가장 높은 경우, 이 인원을 넘기면 수수료가 더 낮은 채널에서도 흑자가 보장됩니다.`}
               />
             );
           })()}
           <BigStat
-            label="그룹 공통 총 원가 (차량 + 가이드)"
+            label="그룹 공통 원가"
             value={cost.partySharedTotal > 0 ? won(cost.partySharedTotal) : '—'}
             tone="ink"
-            tooltip="차량비 + 가이드비 합산 (시즌 가중치 반영, VAT 포함). 인원과 무관하게 그룹 전체에 1회 발생하는 공통 비용. 인원으로 나눠 1인이 부담할 몫이 결정됩니다."
+            tooltip="차량비와 가이드비의 합계(부가세 포함)입니다. 인원과 관계없이 그룹 전체에 한 번 발생하며, 인원으로 나눠 1인 원가에 반영됩니다."
             secondary={
               cost.partySharedTotal > 0 && partyTotal > 0
                 ? `÷ ${partyTotal}명 = ${won(cost.partySharedTotal / partyTotal)} / 1인 공통 단가 (VAT 포함)`
@@ -1529,8 +1539,8 @@ export default function BuilderPage() {
           <BigStat
             label="판매가 (1인)"
             value={salePrice > 0 ? won(salePrice) : '—'}
-            tone="violet"
-            tooltip="고객 청구가 (VAT 10% 포함). 채널별 수수료·카드% 차감 전 기준값. 매트릭스·BEP 산출의 매출 기준."
+            tone="ink"
+            tooltip="고객에게 받는 1인 가격(부가세 포함)입니다. 채널 수수료를 빼기 전 금액이며, 수익표와 손익분기 계산의 기준이 됩니다."
             secondary={
               salePrice > 0 && partyTotal > 0
                 ? `× ${partyTotal}명 = ${won(salePrice * partyTotal)} / 판매가 합계 (VAT 포함, 수수료 차감 전)`
@@ -1539,15 +1549,23 @@ export default function BuilderPage() {
                   : '※ 1인 판매가 입력 시 자동 산출'
             }
           />
-          <BigStat label="전체 일정" value={itinerary.totalMin > 0 ? formatMin(itinerary.totalMin) : '—'} tone="amber" tooltip="체류 + 이동. 좌표 기반 Haversine × 도로 우회 계수 1.3 ÷ 평균 25km/h 추정 (정확한 값은 카카오 모빌리티 길찾기 API 통합 시 대체)." />
+          <BigStat
+            label="전체 일정 소요"
+            value={itinerary.totalMin > 0 ? formatMin(itinerary.totalMin) : '—'}
+            tone="ink"
+            secondary={itinerary.totalMin > 0 ? `체류 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)}` : '일정 카드에 체류시간과 장소를 입력하시면 자동 계산됩니다'}
+            tooltip="체류시간 + 이동시간 합계. 이동시간은 좌표가 바뀌면 카카오 실시간 교통으로 자동 갱신되고, 조회가 안 되는 구간은 직선거리 기반 추정값을 씁니다."
+          />
         </div>
 
         {/* AI 인사이트 */}
         {insights.length > 0 && (
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base" title="현재 입력값을 룰 기반으로 분석해 좌석 부족·BEP 미달·체류시간 불균형 등 의사결정에 필요한 신호를 자동 산출합니다. 인사이트는 입력 변경 시 실시간으로 갱신됩니다.">
-                자동 분석 — 지금 견적의 의사결정 신호
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Lightbulb} tone="violet" />
+                자동 점검 — 지금 견적에서 확인할 점
+                <InfoTip label="자동 분석" text="입력하신 값을 규칙에 따라 점검해 좌석 부족·손익분기 미달·일정 불균형 등 판단에 필요한 신호를 알려 드립니다. 입력을 바꾸시면 즉시 갱신됩니다." />
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1589,25 +1607,27 @@ export default function BuilderPage() {
           {/* 인원 */}
           <Card className="sm:col-span-1 lg:col-span-3">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-base" title="구분 모드는 성인 1.0·청소년 0.7·어린이 0.5·유아 0.0 적용">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Users} tone="rose" />
                 인원
+                <InfoTip label="인원" text="'통합'은 전원을 성인 요금으로, '구분'은 성인·청소년·어린이·유아로 나눠 계산합니다(가중치 1.0·0.7·0.5·0)." />
               </CardTitle>
               <ModeToggle off="통합" on="구분" checked={partyTiered} onChange={handlePartyModeToggle} />
             </CardHeader>
             <CardContent>
               {partyTiered ? (
                 <div className="grid grid-cols-4 gap-2">
-                  <NumField label="성인" value={adult} onChange={setAdult} tooltip="가중치 1.0" />
-                  <NumField label="청소년" value={youth} onChange={setYouth} tooltip="가중치 0.7" />
-                  <NumField label="어린이" value={child} onChange={setChild} tooltip="가중치 0.5" />
-                  <NumField label="유아" value={infant} onChange={setInfant} tooltip="가중치 0.0" />
+                  <NumField label="성인" value={adult} onChange={setAdult} tooltip="성인(만 19세 이상) 인원입니다. 관광·식사·체험 가격은 성인 요금 그대로(가중치 1.0) 반영됩니다." />
+                  <NumField label="청소년" value={youth} onChange={setYouth} tooltip="청소년(만 13~18세) 인원입니다. '연령가중'이 켜진 가격 카드에서는 성인 요금의 70%(가중치 0.7)로 계산됩니다." />
+                  <NumField label="어린이" value={child} onChange={setChild} tooltip="어린이(만 4~12세) 인원입니다. '연령가중'이 켜진 가격 카드에서는 성인 요금의 50%(가중치 0.5)로 계산됩니다." />
+                  <NumField label="유아" value={infant} onChange={setInfant} tooltip="유아(만 0~3세) 인원입니다. '연령가중'이 켜진 가격 카드에서는 0원으로 계산됩니다." />
                 </div>
               ) : (
                 <NumField
                   label="총원 (성인 통합)"
                   value={totalPax}
                   onChange={setTotalPax}
-                  tooltip="전체 인원을 성인 기준 1명으로 계산"
+                  tooltip="투어에 참가하는 전체 인원을 입력해 주세요. 모두 성인 요금으로 계산되며, 연령별로 나누시려면 오른쪽 위 '구분'을 선택해 주세요."
                 />
               )}
             </CardContent>
@@ -1616,8 +1636,10 @@ export default function BuilderPage() {
           {/* 차량 */}
           <Card className="sm:col-span-2 lg:col-span-4">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-base" title="투어에 투입할 차량 목록. 차종·최대 탑승 인원·실 운용 인원·1일 단가·운영 일수를 입력. 차량비는 인원 전체에 공통 비용으로 분산됩니다 (인원 ÷ 차량비). 다중 차량 운용 시 + 차량 추가.">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Bus} tone="sky" />
                 차량 <span className="text-xs font-normal" style={{ color: PAL.mute }}>({vehicles.length}/{MAX_VEHICLES})</span>
+                <InfoTip label="차량" text="투어에 투입할 차량을 추가해 주세요. 차량비는 인원과 관계없이 그룹 전체에 한 번 발생하는 공통 비용이며, 인원으로 나눠 1인 원가에 반영됩니다." />
               </CardTitle>
               <AddBtn
                 disabled={vehicles.length >= MAX_VEHICLES}
@@ -1658,12 +1680,12 @@ export default function BuilderPage() {
                         <option key={k}>{k}</option>
                       ))}
                     </select>
-                    <DeleteBtn onClick={() => setVehicles((rs) => rs.filter((_, j) => j !== i))} />
+                    <DeleteBtn label={`차량 ${i + 1}`} onClick={() => setVehicles((rs) => rs.filter((_, j) => j !== i))} />
                   </div>
                   <Input
                     type="text"
                     value={v.kind && !VEHICLE_KINDS.includes(v.kind) ? v.kind : ''}
-                    placeholder="또는 직접 입력 (예: 코나 4인승) — 'N인승' 표기 시 인원 자동 채움"
+                    placeholder="또는 직접 입력 (예: 코나 4인승)"
                     onChange={(e) => {
                       const kind = e.target.value;
                       const parsed = parseSeats(kind);
@@ -1680,16 +1702,16 @@ export default function BuilderPage() {
                     title="직접 입력한 차종명에 'N인승'이 들어있으면 인원이 자동 채워집니다 (예: '코나 4인승' → 4명)."
                   />
                   <div className="grid grid-cols-2 gap-1.5">
-                    <NumField label="최대 탑승 인원" value={v.capacity} onChange={(n) => patchVehicle(i, { capacity: n })} small tooltip="차량 제원상 최대 좌석 수 (예: 45인승 = 45명). 줄이면 '실 탑승 최대 인원'이 자동으로 같이 줄어듭니다." />
+                    <NumField label="좌석 수" value={v.capacity} onChange={(n) => patchVehicle(i, { capacity: n })} small tooltip="차량의 좌석 수입니다(예: 45인승 → 45). 위에서 차종을 선택하시면 자동으로 입력됩니다." />
                     <NumField
-                      label="실 탑승 최대 인원"
+                      label="실제 탑승 한도"
                       value={v.maxBoard}
                       onChange={(n) => patchVehicle(i, { maxBoard: Math.min(n, v.capacity > 0 ? v.capacity : n) })}
                       small
-                      tooltip={`안전·편의상 실제 운용 가능 인원 (예: 45인승 → 실 탑승 40명 권장). 최대 탑승 인원(${v.capacity || '?'}명)을 초과할 수 없으며, 초과 입력 시 자동으로 최대값으로 클램프됩니다.`}
+                      tooltip={`짐과 안전 여유를 고려한 실제 탑승 한도입니다(예: 45인승 → 40명). 좌석 수(${v.capacity || '?'}명)보다 크게 입력하시면 좌석 수로 자동 조정되며, 좌석 부족 안내에 활용됩니다.`}
                     />
-                    <NumField label="차량비/일 (차량+기사팁)" value={v.dailyKrw} onChange={(n) => patchVehicle(i, { dailyKrw: n })} step={50000} small currency tooltip="1일 차량비 + 기사님 팁 합계. 원 단위 — 1원까지 그대로 반영(예: 50만원이면 500000 입력). 화살표·휠은 5만원씩 조정." />
-                    <NumField label="운영 일수" value={v.days} onChange={(n) => patchVehicle(i, { days: n })} small tooltip="차량 운용 일수" />
+                    <NumField label="1일 차량비" value={v.dailyKrw} onChange={(n) => patchVehicle(i, { dailyKrw: n })} step={50000} small currency tooltip="차량 1대의 하루 비용(기사 팁 포함)을 원 단위로 입력해 주세요. 예: 50만원 → 500000. 차량비 × 운영 일수가 그룹 공통 원가로 반영됩니다." />
+                    <NumField label="운영 일수" value={v.days} onChange={(n) => patchVehicle(i, { days: n })} small tooltip="이 차량을 운행하는 일수입니다. 당일 투어는 1로 입력해 주세요." />
                   </div>
                 </div>
               ))}
@@ -1699,8 +1721,10 @@ export default function BuilderPage() {
           {/* 가이드 */}
           <Card className="sm:col-span-1 lg:col-span-3">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-base" title="현장 가이드 인건비. 언어·1일 단가·운영 일수 입력. 가이드비도 차량비와 함께 인원 전체에 공통 비용으로 분산됩니다. 외국어 가이드 동행 시 + 가이드 추가.">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Languages} tone="violet" />
                 가이드 <span className="text-xs font-normal" style={{ color: PAL.mute }}>({guides.length}/{MAX_GUIDES})</span>
+                <InfoTip label="가이드" text="동행 가이드를 추가해 주세요. 가이드비도 차량비와 함께 그룹 공통 비용으로 인원에 나눠 반영됩니다." />
               </CardTitle>
               <AddBtn
                 disabled={guides.length >= MAX_GUIDES}
@@ -1725,11 +1749,11 @@ export default function BuilderPage() {
                         <option key={k}>{k}</option>
                       ))}
                     </select>
-                    <DeleteBtn onClick={() => setGuides((rs) => rs.filter((_, j) => j !== i))} />
+                    <DeleteBtn label={`가이드 ${i + 1}`} onClick={() => setGuides((rs) => rs.filter((_, j) => j !== i))} />
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <NumField label="가이드비/일" value={g.dailyKrw} onChange={(n) => patchGuide(i, { dailyKrw: n })} step={10000} small currency tooltip="1일 가이드 인건비. 원 단위 — 1원까지 그대로 반영(예: 20만원이면 200000 입력). 화살표·휠은 1만원씩 조정." />
-                    <NumField label="운영 일수" value={g.days} onChange={(n) => patchGuide(i, { days: n })} small tooltip="가이드 운영 일수" />
+                    <NumField label="1일 가이드비" value={g.dailyKrw} onChange={(n) => patchGuide(i, { dailyKrw: n })} step={10000} small currency tooltip="가이드 1명의 하루 인건비를 원 단위로 입력해 주세요. 예: 20만원 → 200000. 가이드비 × 운영 일수가 그룹 공통 원가로 반영됩니다." />
+                    <NumField label="운영 일수" value={g.days} onChange={(n) => patchGuide(i, { days: n })} small tooltip="가이드가 동행하는 일수입니다. 당일 투어는 1로 입력해 주세요." />
                   </div>
                 </div>
               ))}
@@ -1739,8 +1763,10 @@ export default function BuilderPage() {
           {/* 판매가 */}
           <Card className="sm:col-span-2 lg:col-span-2">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base" title="채널 수수료 차감의 기준값. VAT 포함.">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Tag} tone="rose" />
                 패키지 판매가
+                <InfoTip label="패키지 판매가" text="고객에게 받는 1인 최종 가격(부가세 포함)입니다. 채널별 수수료는 이 금액에서 자동 차감됩니다." />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5">
@@ -1749,10 +1775,10 @@ export default function BuilderPage() {
                 value={salePrice}
                 onChange={setSalePrice}
                 step={5000}
-                tooltip="원 단위 입력 — 1원까지 그대로 반영(예: 10만원이면 100000). 고객 청구가 (VAT 10% 포함된 최종 금액). 매트릭스·BEP·수익률 산출의 기준값. 비워두면 모든 분석이 0으로 표시됩니다."
+                tooltip="고객 1명에게 받는 최종 판매가(부가세 포함)를 원 단위로 입력해 주세요. 예: 12만 9천원 → 129000. 채널 수수료는 아래 '판매 채널' 설정에 따라 자동 차감됩니다."
               />
               <p className="text-[10px] leading-relaxed" style={{ color: PAL.mute }}>
-                매트릭스·BEP·수익률 산출의 기준
+                수익표·BEP·수익률 산출의 기준
               </p>
             </CardContent>
           </Card>
@@ -1761,18 +1787,20 @@ export default function BuilderPage() {
         {/* 채널 */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-base" title="이 패키지를 판매할 채널(자체·OTA·B2B 등)과 각 채널의 판매수수료·카드수수료를 정의. 매트릭스·BEP는 활성(체크) 채널만 분석합니다. 체크 해제 = 매트릭스 제외, ✕ = 영구 삭제.">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Store} tone="emerald" />
               판매 채널
               <span className="ml-2 text-xs font-normal" style={{ color: PAL.mute }}>
-                ({channels.length}/10) — 체크 토글 · 이름·수수료·카드% 직접 편집
+                ({channels.length}/10) · 체크한 채널만 분석에 포함됩니다
               </span>
-            </CardTitle>
+                <InfoTip label="판매 채널" text="판매 채널과 수수료를 설정합니다. 체크된 채널만 수익표·손익분기 분석에 포함되며, 체크를 해제하면 데이터는 보존된 채 분석에서만 제외됩니다. ×는 채널을 삭제합니다." />
+              </CardTitle>
             <AddBtn disabled={channels.length >= 10} onClick={addChannel}>
               + 채널 추가
             </AddBtn>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
               {channels.map((c) => (
                 <div
                   key={c.code}
@@ -1789,8 +1817,8 @@ export default function BuilderPage() {
                       onChange={(e) => patchChannel(c.code, { enabled: e.target.checked })}
                       className="h-4 w-4 shrink-0 cursor-pointer"
                       title={c.enabled
-                        ? '활성 — 매트릭스·BEP에 포함됩니다. 체크 해제 시 즉시 분석에서 제외 (데이터는 보존).'
-                        : '비활성 — 현재 매트릭스에서 제외 중. 체크 시 다시 포함됩니다.'}
+                        ? '활성 — 수익표·BEP에 포함됩니다. 체크 해제 시 즉시 분석에서 제외 (데이터는 보존).'
+                        : '비활성 — 현재 수익표에서 제외 중. 체크 시 다시 포함됩니다.'}
                       aria-label={`${c.name} 채널 활성화 토글`}
                     />
                     <input
@@ -1805,7 +1833,7 @@ export default function BuilderPage() {
                       }}
                       onFocus={(e) => { e.currentTarget.style.borderColor = PAL.line; }}
                       onBlur={(e) => { e.currentTarget.style.borderColor = 'transparent'; }}
-                      title="채널 이름을 직접 편집할 수 있습니다 (예: '자체 모객 (오프라인)' → '국내 여행사 B2B'). 변경 사항은 즉시 매트릭스·BEP 라벨에 반영됩니다."
+                      title="채널 이름을 직접 편집할 수 있습니다 (예: '자체 모객 (오프라인)' → '국내 여행사 B2B'). 변경 사항은 즉시 수익표·BEP 라벨에 반영됩니다."
                       aria-label="채널 이름"
                     />
                     {channels.length > 1 && (
@@ -1814,7 +1842,7 @@ export default function BuilderPage() {
                         onClick={() => removeChannel(c.code)}
                         className="shrink-0 px-1.5 text-base font-black"
                         style={{ color: PAL.rose }}
-                        title="이 채널을 영구 삭제 — 매트릭스·BEP에서 제외됩니다. 잠시 빼두려면 체크박스 해제 사용 권장."
+                        title="이 채널을 영구 삭제 — 수익표·BEP에서 제외됩니다. 잠시 빼두려면 체크박스 해제 사용 권장."
                         aria-label={`${c.name} 채널 삭제`}
                       >
                         ×
@@ -1823,7 +1851,7 @@ export default function BuilderPage() {
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <div className="min-w-0">
-                      <Label className="block text-xs font-bold" style={{ color: PAL.mute }}>판매수수료 %</Label>
+                      <div className="flex items-center gap-1"><Label className="text-xs font-bold" style={{ color: PAL.inkSoft }}>판매수수료 %</Label><InfoTip label="판매수수료" text="채널(여행사·OTA)이 판매가에서 가져가는 비율입니다. 예: 30% → 30. 소수점도 입력하실 수 있습니다." /></div>
                       <PercentInput
                         value={c.commission}
                         onChange={(v) => patchChannel(c.code, { commission: v })}
@@ -1832,7 +1860,7 @@ export default function BuilderPage() {
                       />
                     </div>
                     <div className="min-w-0">
-                      <Label className="block text-xs font-bold" style={{ color: PAL.mute }}>카드 %</Label>
+                      <div className="flex items-center gap-1"><Label className="text-xs font-bold" style={{ color: PAL.inkSoft }}>카드 수수료 %</Label><InfoTip label="카드 수수료" text="고객이 카드로 결제할 때 결제대행사가 가져가는 비율입니다. 예: 4.5% → 4.5. 현금 판매 채널은 0으로 두세요." /></div>
                       <PercentInput
                         value={c.cardFee}
                         onChange={(v) => patchChannel(c.code, { cardFee: v })}
@@ -1850,15 +1878,18 @@ export default function BuilderPage() {
         {/* 관광 일정 (가로) */}
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-base" title="투어 경로(출발 → 경유 → 관광 → 식사 → 체험 → 도착)를 순서대로 카드로 배치. 카드는 드래그로 순서 재배치 가능. 좌표 입력 시 동선·이동시간 자동 산출. 박수가 2일 이상이면 자동으로 일자별 그룹 표시.">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Route} tone="rose" />
               관광 일정
               <span className="ml-2 text-xs font-normal" style={{ color: PAL.mute }}>
                 ({stops.length}/{MAX_STOPS}) {totalDays > 1 ? `· ${totalDays}일 패키지 · 일자별 그룹` : '· 색상 버튼으로 유형 추가'}
               </span>
-            </CardTitle>
+                <InfoTip label="관광 일정" text="출발부터 도착까지 일정을 카드로 추가해 주세요. 카드를 끌어 순서를 바꿀 수 있고, 장소를 검색해 넣으시면 이동시간이 자동 계산됩니다. 2일 이상 상품은 일자별로 묶어 보여 드립니다." />
+              </CardTitle>
             <div className="flex flex-wrap items-center gap-1.5">
               <label className="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs" style={{ borderColor: PAL.line, backgroundColor: PAL.bg }} title="시작 시각 — 각 일자 시작 시각 (일자 바뀔 때 자동 reset)">
-                <span className="font-bold whitespace-nowrap" style={{ color: PAL.inkSoft }}>⏰ 시작</span>
+                <Clock className="size-3.5" style={{ color: PAL.inkSoft }} strokeWidth={2.4} aria-hidden="true" />
+                <span className="font-bold whitespace-nowrap" style={{ color: PAL.inkSoft }}>투어 시작</span>
                 <input
                   type="time"
                   value={startTime}
@@ -1873,61 +1904,53 @@ export default function BuilderPage() {
                   type="button"
                   disabled={stops.length >= MAX_STOPS}
                   onClick={() => addStop(t, 1)}
-                  className="rounded-full px-3 py-1 text-xs font-bold transition disabled:opacity-40 hover:scale-105"
+                  className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold disabled:opacity-40"
                   style={{ color: STOP_META[t].color, backgroundColor: STOP_META[t].bg }}
+                  title={`${STOP_META[t].label} 카드를 일정 끝에 추가합니다`}
                 >
-                  + {STOP_META[t].label}
+                  {(() => { const I = STOP_ICON[t]; return <I className="size-3.5" strokeWidth={2.4} aria-hidden="true" />; })()}
+                  {STOP_META[t].label}
                 </button>
               ))}
               <button
                 type="button"
                 disabled={stops.length < 2 || kakaoLoading}
                 onClick={() => void updateTravelFromKakao(false)}
-                className="rounded-full px-3.5 py-1.5 text-xs font-bold text-white transition disabled:opacity-40 hover:scale-105"
-                style={{ backgroundColor: PAL.violet }}
-                title="모든 일정·좌표 입력 완료 후 클릭 — 카카오 모빌리티가 실시간 교통 상황을 반영해 차량 이동시간을 정밀 갱신합니다."
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-bold disabled:opacity-40"
+                style={{ borderColor: PAL.violet, color: PAL.violet }}
+                title="장소 입력을 마치신 뒤 눌러 주세요. 카카오 모빌리티 실시간 교통 정보로 모든 구간의 이동시간을 다시 계산합니다(좌표 변경 시에는 자동 갱신)."
+                aria-busy={kakaoLoading}
               >
-                {kakaoLoading ? '🚗 갱신 중…' : '🚗 실시간 교통 반영'}
+                <Bus className={`size-3.5 ${kakaoLoading ? 'animate-pulse' : ''}`} strokeWidth={2.4} aria-hidden="true" />
+                {kakaoLoading ? '이동시간 갱신 중…' : '실시간 교통 반영'}
               </button>
               <button
                 type="button"
                 disabled={stops.length === 0}
                 onClick={resetStops}
-                className="ml-1 rounded-full border px-3 py-1 text-xs font-bold transition disabled:opacity-30 hover:scale-105"
-                style={{ borderColor: PAL.rose, color: PAL.rose, backgroundColor: 'white' }}
-                title="모든 일정 카드 삭제"
+                className="ml-1 inline-flex h-8 items-center rounded-lg border bg-white px-3 text-xs font-bold disabled:opacity-30"
+                style={{ borderColor: '#F5C2C0', color: PAL.red }}
+                title="일정 카드를 모두 삭제합니다(삭제 전 확인 창이 열립니다)"
               >
-                ↻ 전체 리셋
+                일정 전체 비우기
               </button>
             </div>
             {kakaoMsg && (
               <div
                 className="mt-2 w-full rounded-lg px-3 py-2 text-xs font-semibold"
                 style={{
-                  backgroundColor: kakaoMsg.ok ? PAL.emeraldPale : PAL.rosePale,
-                  color: kakaoMsg.ok ? PAL.emerald : PAL.rose,
+                  backgroundColor: kakaoMsg.ok ? PAL.emeraldPale : PAL.amberPale,
+                  color: kakaoMsg.ok ? PAL.emerald : PAL.amber,
                 }}
               >
                 {kakaoMsg.ok ? '✓ ' : '⚠ '}
                 {kakaoMsg.text}
               </div>
             )}
-            <div
-              className="mt-2 w-full rounded-xl border-l-4 px-3.5 py-2.5"
-              style={{ borderColor: PAL.violet, backgroundColor: 'rgba(110, 55, 204, 0.04)' }}
-            >
-              <div className="text-xs font-black tracking-wider mb-1" style={{ color: PAL.violet }}>
-                💡 예상시간 산출 안내 — 실시간 교통 + 체류 누적
-              </div>
-              <p className="text-xs leading-relaxed" style={{ color: PAL.inkSoft }}>
-                좌표 입력을 마친 뒤 우측 <strong style={{ color: PAL.violet }}>🚗 실시간 교통 반영</strong> 버튼을 누르면 카카오 모빌리티 길찾기가 현 시점의 도로·신호·체증을 반영해 모든 구간 이동시간을 정밀 갱신합니다.
-                {' '}각 Day 헤더의 <strong style={{ color: PAL.amber }}>▶ 출발</strong> · <strong style={{ color: PAL.violet }}>↻ 이동 누계</strong> · <strong style={{ color: PAL.teal }}>⏱ 체류 누계</strong> · <strong style={{ color: PAL.emerald }}>◀ 예상 종료</strong>는 시작 시각 <strong>{startTime}</strong>을 기점으로 좌표 기반 실시간 이동시간 + 카드별 체류시간을 누적 합산한 결과입니다.
-              </p>
-              <p className="mt-1 text-[11px]" style={{ color: PAL.mute }}>
-                · 갱신된 이동시간(분)은 카드별로 직접 수정 가능 · 빈 칸이면 자동 추정값(Haversine 직선거리 × 도로 우회 1.3 ÷ 평균 25km/h)으로 복귀
-                {' · '}패키지 출발 요일은 하단 <strong>📊 캠페인 시뮬레이션</strong>의 운영 요일 선택과 연동
-              </p>
-            </div>
+            <p className="mt-2 w-full rounded-xl px-3.5 py-2.5 text-xs leading-relaxed" style={{ backgroundColor: PAL.bg, color: PAL.inkSoft }}>
+              <strong style={{ color: PAL.ink }}>시간 계산 안내</strong> — 투어 시작 <strong>{startTime}</strong>부터 카드 순서대로 이동시간과 머무는 시간을 더해 도착·출발 시각을 계산합니다.
+              장소를 넣으시면 실시간 교통으로 이동시간이 자동 갱신되며, 카드 사이의 분 칸에 직접 입력하시거나 🔒로 고정하실 수도 있습니다.
+            </p>
           </CardHeader>
           <CardContent>
             {totalDays === 1 && stops.length === 0 ? (
@@ -1972,11 +1995,12 @@ export default function BuilderPage() {
                               type="button"
                               disabled={stops.length >= MAX_STOPS}
                               onClick={() => addStop(t, day)}
-                              className="rounded-full px-2.5 py-0.5 text-xs font-bold transition disabled:opacity-40 hover:scale-105"
+                              className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-bold disabled:opacity-40"
                               style={{ color: STOP_META[t].color, backgroundColor: STOP_META[t].bg }}
-                              title={`Day ${day}에 ${STOP_META[t].label} 카드 추가`}
+                              title={`Day ${day}에 ${STOP_META[t].label} 카드를 추가합니다`}
                             >
-                              + {STOP_META[t].label}
+                              {(() => { const I = STOP_ICON[t]; return <I className="size-3.5" strokeWidth={2.4} aria-hidden="true" />; })()}
+                              {STOP_META[t].label}
                             </button>
                           ))}
                         </div>
@@ -2006,7 +2030,7 @@ export default function BuilderPage() {
                     {dayStops.length === 0 ? (
                       <Empty>Day {day}의 일정 — 위 색상 버튼으로 카드를 추가하세요</Empty>
                     ) : (
-                    <div className="flex gap-3 overflow-x-auto pb-2">
+                    <div className="relative flex gap-3 overflow-x-auto pb-2">
                       {dayStops.map(({ stop: s, originalIdx: i }, idxInDay) => {
                         const leg = idxInDay > 0 ? itinerary.legs[i - 1] : null;
                         const time = scheduleTimes[i] ?? null;
@@ -2145,7 +2169,7 @@ export default function BuilderPage() {
               })}
               <div
                 className="mt-3 rounded-xl border-2 border-dashed p-3"
-                style={{ borderColor: PAL.rose, backgroundColor: 'rgba(192, 48, 107, 0.04)' }}
+                style={{ borderColor: PAL.rose, backgroundColor: 'rgba(183, 53, 100, 0.04)' }}
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-3 text-sm">
                   <div className="flex items-baseline gap-2">
@@ -2217,7 +2241,7 @@ export default function BuilderPage() {
                             ? `₩${(s.adultPrice || 0).toLocaleString('ko-KR')}`
                             : `₩${(s.unifiedPrice || 0).toLocaleString('ko-KR')}`;
                         return (
-                          <tr key={i} className="border-b" style={{ borderColor: '#F3F0E8' }}>
+                          <tr key={i} className="border-b" style={{ borderColor: '#EEF0F5' }}>
                             <td className="py-2 pr-2 text-center">
                               <span className="text-xl font-black" style={{ color: meta.color }}>
                                 {circleNum(i + 1)}
@@ -2305,9 +2329,11 @@ export default function BuilderPage() {
         {/* 지도 — 인쇄 시 카카오 타일은 print 캡처가 안 되므로, html2canvas로 뜬 이미지(printMapSrc)를 대신 출력 */}
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-base">
-              <span title="좌표가 입력된 장소를 카카오맵 위에 순번 마커로 표시. 마커는 마우스로 드래그해 위치를 직접 미세 조정 가능. ▭ 가로형은 동선 확인, ▢ 정사각형은 남북 거리가 큰 일정 확인에 유리.">지도</span>
-              <span className="text-xs font-normal" style={{ color: PAL.mute }}>— 좌표가 있는 장소만 순서대로 표시 · 마커 드래그로 위치 정밀 조정</span>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+              <SecIcon icon={MapIcon} tone="sky" />
+              <span>지도</span>
+              <InfoTip label="지도" text="장소가 입력된 일정을 순서 번호 마커로 표시합니다. 마커를 끌어 놓으시면 위치가 정밀하게 조정되어 자동 저장됩니다. 가로형은 동선 확인에, 정사각형은 남북으로 긴 일정 확인에 적합합니다." />
+              <span className="text-xs font-medium" style={{ color: PAL.mute }}>장소가 입력된 일정만 순서대로 표시됩니다</span>
             </CardTitle>
             <div className="no-print inline-flex items-center overflow-hidden rounded-full border" style={{ borderColor: PAL.line }} role="group" aria-label="지도 크기 선택">
               <button
@@ -2341,15 +2367,16 @@ export default function BuilderPage() {
             {/* 드래그 안내 — 마커를 직접 이동해 좌표를 정밀 조정 */}
             <div
               className="no-print mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
-              style={{ backgroundColor: PAL.rosePale, color: PAL.rose }}
+              style={{ backgroundColor: PAL.bg, color: PAL.inkSoft }}
             >
-              <span className="font-black tracking-wider">🖱 마커 드래그 가능</span>
-              <span className="font-semibold" style={{ color: PAL.inkSoft }}>
-                — 숫자 마커를 마우스로 잡아 원하는 위치로 끌어 놓으면 좌표가 자동 저장됩니다 (소수점 6자리, 약 11cm 정밀도). 검색으로 채운 위치를 시각적으로 미세 조정할 때 유용합니다.
+              <span className="font-bold" style={{ color: PAL.ink }}>위치 조정</span>
+              <span className="font-medium">
+                — 번호 마커를 끌어 원하는 곳에 놓으시면 위치가 바로 저장되고 이동시간도 다시 계산됩니다.
               </span>
             </div>
             {/* 라이브 지도 — 화면 전용(인쇄 시 숨김), html2canvas 캡처 대상 */}
-            <div ref={mapCaptureRef} className="print:hidden">
+            {/* overflow-hidden — 카카오 지도 타일·경로 SVG가 지도 밖으로 그려져 문서 폭이 2,168px로 늘던 문제 차단(2026-12 실측) */}
+            <div ref={mapCaptureRef} className="relative overflow-hidden rounded-2xl print:hidden">
               <KakaoMap shape={mapShape} stops={mapStops} onDragEnd={handleMapDragEnd} />
             </div>
             {/* 인쇄용 지도 이미지 — 화면 숨김, 인쇄 시 표시 (html2canvas 캡처 결과) */}
@@ -2364,44 +2391,17 @@ export default function BuilderPage() {
           </CardContent>
         </Card>
 
-        {/* BEP + 매트릭스 */}
+        {/* 손익 결과 — 결론 → 채널별 흑자 인원 → 수익표 → 상세 분석 */}
         <div className="grid gap-3 md:grid-cols-12">
-          <Card className="md:col-span-12 lg:col-span-4">
+          <Card className="md:col-span-12">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base" title="채널 순수익 = 판매가 × (1 − 수수료 − 카드%). BEP = ceil(공통비 / (순수익 − 인당 항목))">
-                채널별 손익분기 (BEP)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {channelAnalysis.bep.byChannel.map((b) => {
-                const ch = channels.find((c) => c.code === b.channelCode);
-                if (!ch) return null;
-                return (
-                  <div key={b.channelCode} className="flex items-center justify-between rounded-lg border bg-white px-4 py-3" style={{ borderColor: PAL.line }}>
-                    <div>
-                      <div className="text-base font-bold">{ch.name}</div>
-                      <div className="text-xs font-semibold tabular-nums mt-0.5" style={{ color: PAL.mute }}>
-                        수수료 {(ch.commission * 100).toFixed(1)}%
-                        {ch.cardFee > 0 && ` · 카드 ${(ch.cardFee * 100).toFixed(1)}%`}
-                      </div>
-                    </div>
-                    <div className="text-2xl font-black tabular-nums" style={{ color: b.breakEvenN !== null ? PAL.emerald : PAL.mute }}>
-                      {b.breakEvenN !== null ? `${b.breakEvenN}명` : '—'}
-                    </div>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <Card className="md:col-span-12 lg:col-span-8">
-            <CardHeader className="pb-2">
-              <CardTitle
-                className="text-base"
-                title="행=인원(5명 단위) × 열=활성 채널. 각 셀 = 해당 인원에서 그 채널로 운영 시 N명 채널 총 수익(₩) + 1인 순수익(₩). 초록=흑자, 자홍=손실. 🎯 표시 행은 BEP, ⭐ 표시 셀은 각 채널 첫 흑자 셀."
-              >
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span>인원 × 채널 수익 매트릭스</span>
+              <CardTitle className="text-base">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-2">
+                    <SecIcon icon={Grid3x3} tone="violet" />
+                    손익 결과 · 인원별 채널 수익표
+                    <InfoTip label="수익표" text="행은 인원(5명 단위), 열은 켜진 판매 채널입니다. 각 칸에는 그 인원으로 운영할 때의 총 수익과 1인 순수익이 표시됩니다. 초록은 흑자, 빨강은 손실이며, 🎯 행은 손익분기 인원, ⭐ 칸은 채널별 첫 흑자 지점입니다." />
+                  </span>
                   <span className="inline-flex items-center gap-2 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold ring-1 tabular-nums" style={{ color: PAL.violet, boxShadow: `inset 0 0 0 1px ${PAL.line}` }}>
                     판매가 {won(salePrice)} 기준
                   </span>
@@ -2413,13 +2413,69 @@ export default function BuilderPage() {
             </CardHeader>
             <CardContent>
               {/* 산식 안내 — 사용자가 셀 수치를 직접 검증 가능하도록 산출 과정 명시 */}
-              <div
-                className="mb-3 rounded-xl border-l-4 px-4 py-3"
-                style={{ borderColor: PAL.violet, backgroundColor: 'rgba(110, 55, 204, 0.04)' }}
-              >
-                <div className="mb-2 text-xs font-black tracking-wider" style={{ color: PAL.violet }}>
-                  💡 수익 산식 (모든 금액 VAT 포함 동일 기준)
+              {salePrice > 0 && cost.costPerAdult > 0 && (
+                <div className="mb-5 space-y-3">
+                  <VerdictSummary
+                    salePrice={salePrice}
+                    costPerAdult={cost.costPerAdult}
+                    perPersonItems={cost.byTier.adult?.perPersonItems ?? 0}
+                    partySharedTotal={cost.partySharedTotal}
+                    partyTotal={partyTotal}
+                    channels={channels.filter((c) => c.enabled)}
+                    bepByChannel={channelAnalysis.bep.byChannel}
+                  />
+                  <div className="flex items-center gap-1 pt-1 text-sm font-bold" style={{ color: PAL.ink }}>
+                    채널별 흑자 시작 인원
+                    <InfoTip label="채널별 흑자 시작 인원" text="채널마다 수수료가 달라 흑자가 시작되는 인원도 다릅니다. 계산식은 차량·가이드 공통비 ÷ (수수료 차감 후 1인 수령액 − 1인 개별 원가)를 올림한 값입니다." />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {channelAnalysis.bep.byChannel.map((b) => {
+                      const ch = channels.find((c) => c.code === b.channelCode);
+                      const reachable = b.breakEvenN !== null && b.breakEvenN <= partyTotal;
+                      return (
+                        <div
+                          key={b.channelCode}
+                          className="rounded-xl border-2 bg-white p-3"
+                          style={{ borderColor: b.breakEvenN === null ? PAL.redPale : reachable ? PAL.emerald : PAL.line }}
+                        >
+                          <div className="text-sm font-bold" style={{ color: PAL.inkSoft }}>
+                            {ch?.name}
+                          </div>
+                          <div className="text-xs tabular-nums" style={{ color: PAL.mute }}>
+                            수수료 {((ch?.commission ?? 0) * 100).toFixed(1).replace(/\.0$/, '')}%{(ch?.cardFee ?? 0) > 0 ? ` · 카드 ${((ch?.cardFee ?? 0) * 100).toFixed(1).replace(/\.0$/, '')}%` : ''}
+                          </div>
+                          <div className="mt-2 flex items-baseline gap-1.5">
+                            <span
+                              className="text-4xl font-black tabular-nums"
+                              style={{ color: b.breakEvenN !== null ? PAL.ink : PAL.red }}
+                            >
+                              {b.breakEvenN ?? '—'}
+                            </span>
+                            <span
+                              className="text-base font-bold"
+                              style={{ color: b.breakEvenN !== null ? PAL.inkSoft : PAL.red }}
+                            >
+                              {b.breakEvenN !== null ? '명부터 흑자' : '이 가격으로는 흑자 불가'}
+                            </span>
+                          </div>
+                          {b.breakEvenN !== null && partyTotal > 0 && (
+                            <div className="mt-2 text-sm font-bold" style={{ color: reachable ? PAL.emerald : PAL.amber }}>
+                              {reachable ? `✓ 현재 ${partyTotal}명 — 흑자` : `현재 ${partyTotal}명 — ${b.breakEvenN - partyTotal}명 더 필요`}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+              <p className="mb-2 rounded-xl px-4 py-3 text-sm leading-relaxed" style={{ backgroundColor: PAL.bg, color: PAL.inkSoft }}>
+                <strong style={{ color: PAL.ink }}>표 읽는 법</strong> — 왼쪽 인원으로 각 채널에서 팔았을 때 <strong style={{ color: PAL.emerald }}>초록은 남는 돈</strong>, <strong style={{ color: PAL.red }}>빨강은 손해</strong>입니다. 칸 아래 작은 숫자는 1명당 남는 돈이고, <strong>🎯</strong> 줄이 손해를 벗어나는 인원입니다.
+              </p>
+              <details className="mb-3 rounded-xl border px-4 py-2" style={{ borderColor: PAL.line }}>
+                <summary className="cursor-pointer py-1 text-xs font-bold" style={{ color: PAL.violet }}>
+                  계산 방식 자세히 보기
+                </summary>
                 <div className="grid gap-2 text-xs leading-relaxed sm:grid-cols-2" style={{ color: PAL.inkSoft }}>
                   <div className="space-y-1 rounded-lg bg-white p-2.5 border" style={{ borderColor: PAL.line }}>
                     <div className="font-black" style={{ color: PAL.emerald }}>① 수수료 뺀 판매가 합계 (매출)</div>
@@ -2445,13 +2501,18 @@ export default function BuilderPage() {
                       = N × [채널 수령가 − 1인 단가] − (차량+가이드)
                     </span>
                     <span className="ml-2 text-xs font-semibold" style={{ color: PAL.mute }}>
-                      → 매트릭스 각 셀에 채널별 N명 총 수익(₩) + 1인 순수익(₩) 표시. 0 이상 첫 행 = <strong style={{ color: PAL.rose }}>BEP</strong> 🎯
+                      → 수익표 각 셀에 채널별 N명 총 수익(₩) + 1인 순수익(₩) 표시. 0 이상 첫 행 = <strong style={{ color: PAL.rose }}>BEP</strong> 🎯
                     </span>
                   </div>
                 </div>
-              </div>
+              </details>
+              {(salePrice <= 0 || cost.costPerAdult <= 0) && (
+                <Empty>
+                  {salePrice <= 0 ? '1인 판매가' : '일정 카드 가격 또는 차량·가이드 비용'}을 입력하면 인원별·채널별 수익표가 여기에 나타납니다.
+                </Empty>
+              )}
               {/* 모바일 (< lg): 카드 적층 뷰 */}
-              <div className="lg:hidden space-y-2">
+              <div className={`lg:hidden space-y-2 ${salePrice <= 0 || cost.costPerAdult <= 0 ? 'hidden' : ''}`}>
                 {channelAnalysis.matrix.map((row) => {
                   const isBepRow = (row.bepFor?.length ?? 0) > 0;
                   return (
@@ -2460,15 +2521,15 @@ export default function BuilderPage() {
                       className="rounded-xl border-2 p-3"
                       style={{
                         borderColor: isBepRow ? PAL.rose : PAL.line,
-                        backgroundColor: isBepRow ? 'rgba(192, 48, 107, 0.04)' : 'white',
+                        backgroundColor: isBepRow ? PAL.bg : 'white',
                       }}
                     >
                       <div className="mb-2 flex items-baseline justify-between">
                         <div className="flex items-baseline gap-1.5">
                           <span className="text-2xl font-black tabular-nums">{row.pax}명</span>
                           {isBepRow && (
-                            <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide" style={{ backgroundColor: PAL.rose, color: 'white' }}>
-                              🎯 BEP
+                            <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide" style={{ backgroundColor: PAL.ink, color: 'white' }}>
+                              🎯 손익분기
                             </span>
                           )}
                         </div>
@@ -2494,18 +2555,18 @@ export default function BuilderPage() {
                               className="rounded-md border px-1.5 py-1 leading-tight"
                               style={{
                                 borderColor: isFirstProfit ? PAL.emerald : PAL.line,
-                                backgroundColor: isFirstProfit ? 'rgba(19, 128, 96, 0.08)' : 'white',
+                                backgroundColor: isFirstProfit ? PAL.emeraldPale : 'white',
                               }}
                               title={`${ch?.name ?? cell.channelCode} — 1인 순수익 ${won(profitPerHead)} (= 수령가 ${won(salePrice * (1 - (ch?.commission ?? 0) - (ch?.cardFee ?? 0)))} − 1인 원가 ${won(row.costPerAdult)}). ${row.pax}명 운영 시 채널 총 수익 ${won(channelTotal)}.`}
                             >
                               <div className="truncate text-[10px] font-bold" style={{ color: PAL.mute }}>
                                 {ch?.name ?? cell.channelCode}
                               </div>
-                              <div className="text-sm font-black tabular-nums" style={{ color: positive ? PAL.emerald : PAL.rose }}>
+                              <div className="text-sm font-black tabular-nums" style={{ color: positive ? PAL.emerald : PAL.red }}>
                                 {salePrice > 0 ? won(channelTotal) : '—'}
                                 {isFirstProfit && <span className="ml-1 text-[10px]">⭐</span>}
                               </div>
-                              <div className="text-[10px] font-semibold tabular-nums" style={{ color: positive ? PAL.emerald : PAL.rose, opacity: 0.85 }}>
+                              <div className="text-[10px] font-semibold tabular-nums" style={{ color: positive ? PAL.emerald : PAL.red, opacity: 0.85 }}>
                                 1인 {salePrice > 0 ? won(profitPerHead) : '—'}
                               </div>
                             </div>
@@ -2518,7 +2579,7 @@ export default function BuilderPage() {
               </div>
 
               {/* 데스크톱 (≥ lg): 표 뷰 */}
-              <div className="hidden lg:block overflow-x-auto">
+              <div className={`hidden overflow-x-auto ${salePrice > 0 && cost.costPerAdult > 0 ? 'lg:block' : ''}`}>
               <table className="w-full text-base">
                 <thead>
                   <tr className="border-b-2 text-left text-sm font-bold" style={{ borderColor: PAL.rose, color: PAL.inkSoft }}>
@@ -2545,16 +2606,16 @@ export default function BuilderPage() {
                         key={row.pax}
                         className="border-b"
                         style={{
-                          borderColor: '#F3F0E8',
-                          backgroundColor: isBepRow ? 'rgba(192, 48, 107, 0.06)' : undefined,
+                          borderColor: '#EEF0F5',
+                          backgroundColor: isBepRow ? PAL.bg : undefined,
                         }}
                         title={isBepRow ? `BEP 인원 — ${row.bepFor!.map((c) => channels.find((ch) => ch.code === c)?.name ?? c).join(' / ')} 채널 손익분기` : undefined}
                       >
                         <td className="py-2.5 pr-3 text-base font-bold tabular-nums">
                           {row.pax}명
                           {isBepRow && (
-                            <span className="ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide" style={{ backgroundColor: PAL.rose, color: 'white' }}>
-                              🎯 BEP
+                            <span className="ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide" style={{ backgroundColor: PAL.ink, color: 'white' }}>
+                              🎯 손익분기
                             </span>
                           )}
                         </td>
@@ -2575,8 +2636,8 @@ export default function BuilderPage() {
                               key={cell.channelCode}
                               className="px-2 py-1.5 text-right tabular-nums leading-tight"
                               style={{
-                                color: positive ? PAL.emerald : PAL.rose,
-                                backgroundColor: isFirstProfit ? 'rgba(19, 128, 96, 0.10)' : undefined,
+                                color: positive ? PAL.emerald : PAL.red,
+                                backgroundColor: isFirstProfit ? PAL.emeraldPale : undefined,
                                 outline: isFirstProfit ? `2px solid ${PAL.emerald}` : undefined,
                                 outlineOffset: isFirstProfit ? '-3px' : undefined,
                                 borderRadius: isFirstProfit ? '6px' : undefined,
@@ -2603,50 +2664,13 @@ export default function BuilderPage() {
               {/* 채널별 흑자 전환 인원 + 의사결정 보고문 */}
               {salePrice > 0 && cost.costPerAdult > 0 && (
                 <div className="mt-5 space-y-3">
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {channelAnalysis.bep.byChannel.map((b) => {
-                      const ch = channels.find((c) => c.code === b.channelCode);
-                      const reachable = b.breakEvenN !== null && b.breakEvenN <= partyTotal;
-                      return (
-                        <div
-                          key={b.channelCode}
-                          className="rounded-xl border-2 bg-white p-3"
-                          style={{ borderColor: b.breakEvenN !== null ? PAL.rose : PAL.line }}
-                        >
-                          <div className="text-sm font-bold" style={{ color: PAL.mute }}>
-                            {ch?.name}
-                          </div>
-                          <div className="mt-2 flex items-baseline gap-1.5">
-                            <span
-                              className="text-4xl font-black tabular-nums"
-                              style={{ color: b.breakEvenN !== null ? PAL.rose : PAL.mute }}
-                            >
-                              {b.breakEvenN ?? '—'}
-                            </span>
-                            <span
-                              className="text-base font-bold"
-                              style={{ color: b.breakEvenN !== null ? PAL.rose : PAL.mute }}
-                            >
-                              {b.breakEvenN !== null ? '명부터 수익 발생' : '도달 불가'}
-                            </span>
-                          </div>
-                          {b.breakEvenN !== null && partyTotal > 0 && (
-                            <div className="mt-2 text-sm font-bold" style={{ color: reachable ? PAL.emerald : PAL.amber }}>
-                              {reachable ? `✓ 현재 ${partyTotal}명 충족` : `현재 ${partyTotal}명 · ${b.breakEvenN - partyTotal}명 부족`}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
                   {/* 종합 의사결정 보고문 */}
                   <div
                     className="rounded-xl border-l-4 p-4 text-sm leading-relaxed"
-                    style={{ borderColor: PAL.rose, backgroundColor: 'rgba(192, 48, 107, 0.05)', color: PAL.ink }}
+                    style={{ borderColor: PAL.rose, backgroundColor: 'rgba(183, 53, 100, 0.05)', color: PAL.ink }}
                   >
                     <div className="mb-2 text-xs font-bold tracking-wider" style={{ color: PAL.rose }}>
-                      📑 수익 전환 분석 — 의사결정 보고
+                      📑 상세 분석 — 채널별로 보면
                     </div>
                     <p>
                       <strong className="text-base" style={{ color: PAL.rose }}>『{packageName || '(상품명 미입력)'}』</strong>의{' '}
@@ -2683,7 +2707,7 @@ export default function BuilderPage() {
                       const otaReachable = otaBepN !== null && partyTotal > 0 && partyTotal >= otaBepN;
                       const otaTotal = partyTotal > 0 ? partyTotal * otaMargin : null;
                       return (
-                        <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: 'rgba(192, 48, 107, 0.07)', border: `1px solid rgba(192,48,107,0.18)` }}>
+                        <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: 'rgba(183, 53, 100, 0.07)', border: `1px solid rgba(183, 53, 100,0.18)` }}>
                           <div className="mb-1.5 text-xs font-black tracking-wide" style={{ color: PAL.rose }}>
                             🌐 글로벌 OTA 등록 판매 기준 — 정밀 분석 (가장 보수적 · 수수료 {(otaRate * 100).toFixed(1)}%)
                           </div>
@@ -2694,8 +2718,8 @@ export default function BuilderPage() {
                             </li>
                             <li>
                               ② <strong>1인 순이익</strong> — 실수령 {won(otaNet)} − 1인 원가 {won(cost.costPerAdult)} ={' '}
-                              <strong style={{ color: otaMargin >= 0 ? PAL.emerald : PAL.rose }}>{won(otaMargin)}</strong>
-                              {otaMargin < 0 && <span style={{ color: PAL.rose }}> (적자 — 판매가 인상 필요)</span>}
+                              <strong style={{ color: otaMargin >= 0 ? PAL.emerald : PAL.red }}>{won(otaMargin)}</strong>
+                              {otaMargin < 0 && <span style={{ color: PAL.red }}> (적자 — 판매가 인상이 필요합니다)</span>}
                             </li>
                             <li>
                               ③ <strong>손익분기 인원</strong> —{' '}
@@ -2718,7 +2742,9 @@ export default function BuilderPage() {
                             )}
                           </ul>
                           <p className="mt-2 text-[11px] leading-relaxed" style={{ color: PAL.mute }}>
-                            💡 글로벌 OTA는 3개 채널 중 수수료가 가장 높아 <strong style={{ color: PAL.rose }}>이 기준만 충족하면 자체 모객·자체 온라인 등 모든 채널에서 수익이 자동 보장</strong>됩니다. 즉 OTA BEP가 사실상 “안전 출발 기준선”입니다.
+                            {channels.filter((c) => c.enabled).every((c) => c.commission + c.cardFee <= otaRate)
+                              ? <>💡 지금 켜진 채널 중 글로벌 OTA 수수료가 가장 높아 <strong style={{ color: PAL.rose }}>이 기준만 넘기면 다른 모든 채널에서도 흑자</strong>입니다. 즉 OTA BEP가 “안전 출발 기준선”입니다.</>
+                              : <>💡 글로벌 OTA보다 수수료가 높은 채널이 있습니다 — 안전 출발 기준은 위 “채널별 최소 탑승 인원”의 가장 큰 값으로 잡으세요.</>}
                           </p>
                         </div>
                       );
@@ -2728,10 +2754,10 @@ export default function BuilderPage() {
                   {/* 채널별 최소 판매가 + 최소 탑승 + 종합 권장 운영 텍스트 */}
                   <div
                     className="rounded-xl border-l-4 p-4"
-                    style={{ borderColor: PAL.violet, backgroundColor: 'rgba(110, 55, 204, 0.05)' }}
+                    style={{ borderColor: PAL.violet, backgroundColor: 'rgba(114, 82, 195, 0.05)' }}
                   >
                     <div className="mb-3 text-xs font-black tracking-wider" style={{ color: PAL.violet }}>
-                      📌 운영 기준 자동 산출 — 최소 판매가 · 최소 탑승 인원
+                      📌 운영 기준 — 최소 이 가격, 최소 이 인원
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -2748,7 +2774,7 @@ export default function BuilderPage() {
                             const denom = 1 - c.commission - c.cardFee;
                             const minSale = denom > 0 && cost.costPerAdult > 0 ? Math.ceil(cost.costPerAdult / denom) : null;
                             return (
-                              <li key={c.code} className="flex items-baseline justify-between border-b pb-1" style={{ borderColor: '#E4DCF6' }}>
+                              <li key={c.code} className="flex items-baseline justify-between border-b pb-1" style={{ borderColor: '#EFECFF' }}>
                                 <span className="text-xs font-semibold" style={{ color: PAL.mute }}>{c.name}</span>
                                 <span className="font-black" style={{ color: minSale !== null ? PAL.ink : PAL.mute }}>
                                   {minSale !== null ? `${won(minSale)} 이상` : '—'}
@@ -2772,7 +2798,7 @@ export default function BuilderPage() {
                             const ch = channels.find((c) => c.code === b.channelCode);
                             if (!ch) return null;
                             return (
-                              <li key={b.channelCode} className="flex items-baseline justify-between border-b pb-1" style={{ borderColor: '#E4DCF6' }}>
+                              <li key={b.channelCode} className="flex items-baseline justify-between border-b pb-1" style={{ borderColor: '#EFECFF' }}>
                                 <span className="text-xs font-semibold" style={{ color: PAL.mute }}>{ch.name}</span>
                                 <span className="font-black" style={{ color: b.breakEvenN !== null ? PAL.ink : PAL.rose }}>
                                   {b.breakEvenN !== null ? `${b.breakEvenN}명 이상` : '도달 불가'}
@@ -2787,7 +2813,7 @@ export default function BuilderPage() {
                     {/* 종합 권장 — 자연어 문장 */}
                     <div className="mt-3 border-t pt-3" style={{ borderColor: PAL.violet }}>
                       <div className="mb-1 text-xs font-black tracking-wider" style={{ color: PAL.violet }}>
-                        ⭐ 종합 운영 권장
+                        ⭐ 이렇게 운영하시길 권장합니다
                       </div>
                       {(() => {
                         const otaBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'global-ota')?.breakEvenN ?? null;
@@ -2814,20 +2840,19 @@ export default function BuilderPage() {
                             {otaBep !== null ? (
                               <> 글로벌 OTA 등록 판매까지 포함 시 <strong style={{ color: PAL.rose }}>{otaBep}명 이상</strong> 탑승 시 수익 발생.</>
                             ) : (
-                              <> 글로벌 OTA는 현재 판매가에서 도달 불가 (수수료 30% 차감 후 적자) — OTA 활용하려면 판매가 인상 필요.</>
+                              <> 글로벌 OTA는 현재 판매가로는 수수료를 빼면 적자라 흑자 인원이 없습니다 — OTA로도 팔려면 판매가를 올려야 합니다.</>
                             )}
                             {' '}
                             <strong style={{ color: PAL.ink }}>
                               따라서 본 상품은 최소 판매가 {(() => {
-                                const otaCh = channels.find((c) => c.code === 'global-ota');
-                                if (otaCh && cost.costPerAdult > 0) {
-                                  const denom = 1 - otaCh.commission - otaCh.cardFee;
-                                  if (denom > 0) {
-                                    return won(Math.ceil(cost.costPerAdult / denom));
-                                  }
-                                }
+                                // 켜진 채널 중 수수료(판매+카드)가 가장 높은 채널 기준으로 원가 회수 가격 산출
+                                const maxRate = Math.max(0, ...channels.filter((c) => c.enabled).map((c) => c.commission + c.cardFee));
+                                if (cost.costPerAdult > 0 && maxRate < 1) return won(Math.ceil(cost.costPerAdult / (1 - maxRate)));
                                 return won(salePrice);
-                              })()} 이상으로 판매하고, 최소 탑승 인원 {otaBep ?? selfOnBep ?? selfOffBep ?? '—'}명 이상으로 출발 확정해야 모든 채널에서 안정적 수익 발생이 보장됩니다.
+                              })()} 이상으로 판매하고, 최소 탑승 인원 {(() => {
+                                const ns = channelAnalysis.bep.byChannel.map((b) => b.breakEvenN).filter((n): n is number => n !== null);
+                                return ns.length > 0 ? Math.max(...ns) : '—';
+                              })()}명 이상으로 출발을 확정해야 흑자가 가능한 모든 채널에서 수익이 보장됩니다.
                             </strong>
                           </p>
                           {otaBep !== null && (() => {
@@ -2837,8 +2862,11 @@ export default function BuilderPage() {
                             const otaTargetSale2 = otaMinSale2 ? Math.ceil((otaMinSale2 * 1.2) / 1000) * 1000 : null;
                             if (otaMinSale2 === null || otaTargetSale2 === null) return null;
                             return (
-                              <p className="mt-3 rounded-lg p-3 text-sm leading-relaxed" style={{ backgroundColor: 'rgba(192, 48, 107, 0.06)', color: PAL.ink }}>
-                                🌐 <strong style={{ color: PAL.rose }}>글로벌 OTA 등록 판매 전략</strong> — 글로벌 OTA는 수수료 {(otaRate2 * 100).toFixed(0)}%로 3개 채널 중 가장 보수적이므로, OTA 기준으로 판매가·인원을 설계하면 전 채널 수익이 안전하게 보장됩니다.{' '}
+                              <p className="mt-3 rounded-lg p-3 text-sm leading-relaxed" style={{ backgroundColor: 'rgba(183, 53, 100, 0.06)', color: PAL.ink }}>
+                                🌐 <strong style={{ color: PAL.rose }}>글로벌 OTA 등록 판매 전략</strong> — 글로벌 OTA는 수수료 {(otaRate2 * 100).toFixed(1).replace(/\.0$/, '')}%로{' '}
+                                {channels.filter((c) => c.enabled).every((c) => c.commission + c.cardFee <= otaRate2)
+                                  ? '켜진 채널 중 가장 보수적이므로, OTA 기준으로 판매가·인원을 설계하면 전 채널에서 흑자가 보장됩니다.'
+                                  : '수수료가 더 높은 채널이 따로 있으니, 그 채널 기준도 함께 확인하세요.'}{' '}
                                 1인 원가 {won(cost.costPerAdult)}를 OTA 수수료 차감 후 회수하려면 <strong>최소 판매가 {won(otaMinSale2)}</strong>가 필요하고, 출발 취소·환불·환율·현장 변동비 여유까지 고려하면 <strong style={{ color: PAL.violet }}>{won(otaTargetSale2)} 내외</strong> 책정을 권장합니다.{' '}
                                 출발 확정 인원은 OTA 손익분기 <strong style={{ color: PAL.rose }}>{otaBep}명</strong>을 안전 기준선으로 삼아,{' '}
                                 {partyTotal >= otaBep
@@ -2869,8 +2897,10 @@ export default function BuilderPage() {
         {stops.length > 0 && (
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base" title="전체 일정의 좌표 커버리지·체류시간·이동시간·총 소요·1인 원가를 한눈에 요약. 청록=체류, 보라=이동, 분홍=합계 색상 일관 적용.">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={Clock} tone="sky" />
                 전체 일정 · 동선 요약
+                <InfoTip label="일정 요약" text="일정 전체의 체류시간·이동시간·총 소요시간과, 거리 계산이 된 이동 구간 수를 요약합니다." />
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -2889,21 +2919,23 @@ export default function BuilderPage() {
         {/* 매뉴얼 */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base" title="이 도구의 작동 방식·BEP 산식·매트릭스 의미·이동시간 계산 모드(자동·수동·카카오 실시간) 등 핵심 도메인 용어를 한 곳에서 정리한 매뉴얼. 처음 사용 시 한 번 훑으면 매트릭스 해석이 빨라집니다.">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <SecIcon icon={BookOpen} tone="violet" />
               사용 매뉴얼 · 도메인 용어
-            </CardTitle>
+                <InfoTip label="사용 매뉴얼" text="계산 방식과 주요 용어를 정리했습니다. 처음 사용하실 때 한 번 훑어보시면 수익표를 빠르게 이해하실 수 있습니다." />
+              </CardTitle>
           </CardHeader>
           <CardContent>
             <ol className="grid gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-3" style={{ color: PAL.inkSoft }}>
-              <Manual num={1} title="패키지 상품명">최상단 입력란에 상품명 입력 — 매트릭스 보고문에 자동 인용 (예: "서울 시티투어 1일")</Manual>
-              <Manual num={2} title="인원 입력">통합(성인 기준 1명) / 구분(성인 1.0·청소년 0.7·어린이 0.5·유아 0.0) 모드 선택. 공통비를 인원으로 나눔</Manual>
-              <Manual num={3} title="차량·가이드">차종/언어 선택 + 1일 단가 + 운영 일수. 차량비는 차량+기사팁 포함. 좌석 ≥ 인원 자동 검증</Manual>
-              <Manual num={4} title="일정 카드 추가">색상 버튼(출발·경유·관광·식사·체험·도착)으로 추가. 카드 빈 영역을 잡아 드래그하면 순서 재배치</Manual>
-              <Manual num={5} title="장소 검색">카드 안 🔍 검색창에 "명동역" 등 입력 → Enter. 결과 클릭 시 주소·위도·경도 자동 채움. 지도 마커 드래그로 미세 조정</Manual>
-              <Manual num={6} title="가격 통합/구분">관광·식사·체험만. 통합=성인가×연령가중 / 구분=tier별 직접 가격. 출발·경유·도착은 가격 0</Manual>
-              <Manual num={7} title="채널 편집 (3채널)">자체 모객(오프) 0%·0% / 자체 온라인 0%·4.5% / 글로벌 OTA 30%·0%. 수수료·카드% 칸 클릭 후 직접 수정 (소수점 가능)</Manual>
-              <Manual num={8} title="매트릭스·BEP">행=5~45명 × 열=3채널. 초록=흑자·자홍=손실. 표 아래 채널별 흑자 전환 인원 카드 + 의사결정 보고문 자동 생성</Manual>
-              <Manual num={9} title="이동시간 — 3가지 모드">① 자동 추정 (좌표 기반 Haversine × 1.3 ÷ 25km/h) ② 분 input에 직접 입력하면 수동값 우선 ③ 🚗 카카오로 실시간 갱신 (좌표 있는 leg 일괄 호출, REST 키 `.env.local` 필요)</Manual>
+              <Manual num={1} title="패키지 상품명">맨 위 칸에 상품 이름을 입력해 주세요. 견적서와 보고 문장에 그대로 쓰입니다.</Manual>
+              <Manual num={2} title="인원">‘통합’은 전원을 성인으로, ‘구분’은 성인·청소년·어린이·유아로 나눠 계산합니다. 차량·가이드 비용은 인원 수로 나눠 1인 원가에 들어갑니다.</Manual>
+              <Manual num={3} title="차량 · 가이드">차종·언어를 고르고 하루 비용과 운영 일수를 입력해 주세요. 좌석이 인원보다 적으면 자동으로 알려 드립니다.</Manual>
+              <Manual num={4} title="일정 카드">색깔 버튼으로 출발·경유·관광·식사·체험·도착 카드를 추가합니다. 카드 빈 곳을 끌어 순서를 바꿀 수 있습니다.</Manual>
+              <Manual num={5} title="장소 검색">카드의 장소 칸에 “명동역”처럼 입력하고 Enter를 눌러 주세요. 결과를 고르면 주소와 위치가 자동으로 들어가고, 지도 마커를 끌어 미세 조정할 수 있습니다.</Manual>
+              <Manual num={6} title="가격 입력">관광·식사·체험 카드에만 가격이 있습니다. ‘통합’은 성인 가격 하나로 연령 할인을 자동 적용하고, ‘구분’은 연령별 가격을 직접 입력합니다.</Manual>
+              <Manual num={7} title="판매 채널">기본으로 자체 모객(수수료 0%)·자체 온라인(카드 4.5%)·글로벌 OTA(수수료 30%)가 들어 있습니다. 이름과 수수료는 직접 고치실 수 있고, 최대 10개까지 추가됩니다.</Manual>
+              <Manual num={8} title="결과 보는 법">먼저 ‘한눈에 보는 결론’을 확인해 주세요. 수익표에서 초록은 남는 돈, 빨강은 손해이며, 🎯 줄이 손해를 벗어나는 인원입니다.</Manual>
+              <Manual num={9} title="이동시간">장소를 입력하면 실시간 교통으로 이동시간이 자동 계산됩니다. 조회가 안 되는 구간은 거리 기준 예상값을 쓰며, 분 칸에 직접 입력하거나 🔒로 고정할 수도 있습니다.</Manual>
             </ol>
           </CardContent>
         </Card>
@@ -2938,7 +2970,7 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
   const doSearch = async () => {
     const term = q.trim();
     if (term.length < 2) {
-      setErr('2글자 이상 입력');
+      setErr('검색어를 2글자 이상 입력해 주세요');
       return;
     }
     setErr(null);
@@ -2949,13 +2981,13 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
     setSdkReady(ok);
     if (!ok) {
       setLoading(false);
-      setErr('카카오 SDK 로드 실패 — F12 콘솔의 [KakaoMap] 메시지 확인');
+      setErr('지도 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
       return;
     }
     const r = await kakaoPlacesSearch(term);
     setResults(r);
     setLoading(false);
-    if (r.length === 0) setErr('결과 없음 — 다른 키워드로 재시도');
+    if (r.length === 0) setErr('검색 결과가 없습니다. 다른 이름이나 주소로 검색해 주세요.');
   };
 
   return (
@@ -2983,11 +3015,12 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
           type="button"
           onClick={doSearch}
           disabled={loading || !sdkReady}
-          className="h-9 shrink-0 rounded-md px-3 text-sm font-bold text-white disabled:opacity-50"
-          style={{ backgroundColor: PAL.rose }}
-          title={sdkReady ? '카카오 장소·주소 검색' : 'SDK 로드 중…'}
+          className="h-9 shrink-0 rounded-lg border bg-white px-3 text-sm font-bold disabled:opacity-50"
+          style={{ borderColor: PAL.line, color: PAL.ink }}
+          title={sdkReady ? '카카오 장소·주소 검색' : '지도 서비스를 준비하고 있습니다'}
+          aria-busy={loading || !sdkReady}
         >
-          {loading ? '검색 중…' : !sdkReady ? 'SDK 로드 중' : '검색'}
+          {loading ? '검색 중…' : !sdkReady ? '준비 중…' : '검색'}
         </button>
       </div>
       {err && (
@@ -2997,7 +3030,7 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
       )}
       {!err && !sdkReady && q.trim().length >= 2 && (
         <div className="mt-1 text-xs font-semibold" style={{ color: PAL.amber }}>
-          카카오 SDK 로드 중… 잠시 후 검색 가능
+          지도 서비스를 준비하고 있습니다. 잠시 후 검색하실 수 있습니다.
         </div>
       )}
       {open && results.length > 0 && (
@@ -3006,7 +3039,7 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
           style={{ borderColor: PAL.line }}
         >
           <div className="border-b px-3 py-2 text-xs font-bold" style={{ borderColor: PAL.line, color: PAL.mute }}>
-            결과 {results.length}건 — 클릭해서 선택
+            검색 결과 {results.length}건 — 장소를 선택해 주세요
           </div>
           {results.map((r, i) => (
             <button
@@ -3019,7 +3052,7 @@ function PlaceSearch({ onSelect }: { onSelect: (p: PlaceResult) => void }) {
                 setOpen(false);
                 setErr(null);
               }}
-              className="block w-full border-b px-3 py-2 text-left text-sm hover:bg-rose-50 last:border-b-0"
+              className="block w-full border-b px-3 py-2.5 text-left text-sm hover:bg-[#F7F8FB] last:border-b-0"
               style={{ borderColor: PAL.line }}
             >
               <div className="truncate font-bold" style={{ color: PAL.ink }}>
@@ -3074,6 +3107,7 @@ const StopCard = memo(function StopCard({
           <span className="text-xl font-black leading-none" style={{ color: meta.color }} title={`일정 순서 ${idx + 1}`}>
             {circleNum(idx + 1)}
           </span>
+          {(() => { const I = STOP_ICON[stop.stopType]; return <I className="size-4" style={{ color: meta.color }} strokeWidth={2.4} aria-hidden="true" />; })()}
           <select
             value={stop.stopType}
             onChange={(e) => onPatch(idx, { stopType: e.target.value as StopType })}
@@ -3090,9 +3124,9 @@ const StopCard = memo(function StopCard({
           </select>
         </div>
         <div className="flex items-center gap-0.5 text-xs" style={{ color: PAL.mute }}>
-          <button type="button" disabled={idx === 0} onClick={() => onMove(idx, -1)} className="px-1 disabled:opacity-30" title="이 카드를 한 칸 앞으로 이동 (드래그로도 순서 변경 가능)" aria-label="앞으로 이동">←</button>
-          <button type="button" disabled={idx === total - 1} onClick={() => onMove(idx, 1)} className="px-1 disabled:opacity-30" title="이 카드를 한 칸 뒤로 이동 (드래그로도 순서 변경 가능)" aria-label="뒤로 이동">→</button>
-          <button type="button" onClick={() => onRemove(idx)} className="px-1 font-bold" style={{ color: PAL.rose }} title="이 일정 카드를 영구 삭제 (되돌리기 없음)" aria-label="이 카드 삭제">×</button>
+          <button type="button" disabled={idx === 0} onClick={() => onMove(idx, -1)} className="inline-flex size-8 items-center justify-center rounded-lg text-base disabled:opacity-30" title="한 칸 앞으로 이동합니다(카드를 끌어서도 옮기실 수 있습니다)" aria-label={`${idx + 1}번 일정 앞으로 이동`}>←</button>
+          <button type="button" disabled={idx === total - 1} onClick={() => onMove(idx, 1)} className="inline-flex size-8 items-center justify-center rounded-lg text-base disabled:opacity-30" title="한 칸 뒤로 이동합니다(카드를 끌어서도 옮기실 수 있습니다)" aria-label={`${idx + 1}번 일정 뒤로 이동`}>→</button>
+          <button type="button" onClick={() => { if ((stop.productName || stop.address || stop.note) && typeof window !== 'undefined' && !window.confirm(`${idx + 1}번 일정 "${stop.productName || '이름 없음'}"을(를) 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`)) return; onRemove(idx); }} className="inline-flex size-8 items-center justify-center rounded-lg text-lg font-bold" style={{ color: PAL.red }} title="이 일정 카드를 삭제합니다" aria-label={`${idx + 1}번 일정 삭제`}>×</button>
         </div>
       </div>
 
@@ -3159,20 +3193,24 @@ const StopCard = memo(function StopCard({
         </div>
       )}
 
+      <FieldLabel text="일정 이름" tip="고객에게 보여 드릴 일정 이름입니다. 견적서와 일정표에 그대로 표시됩니다. 예: 경복궁 오전 관람" />
       <Input
         type="text"
         value={stop.productName}
         onChange={(e) => onPatch(idx, { productName: e.target.value })}
-        placeholder="상품명 (직접 입력 — 예: 경복궁 오전 관람)"
+        placeholder="예: 경복궁 오전 관람"
+        aria-label={`${idx + 1}번 일정 이름`}
         className="h-9 text-base font-bold"
       />
       <Input
         type="text"
         value={stop.note}
         onChange={(e) => onPatch(idx, { note: e.target.value })}
-        placeholder="비고 (선택 — 메모·추가 설명)"
+        placeholder="비고 (선택) — 예: 한복 체험 선택"
+        aria-label={`${idx + 1}번 일정 비고`}
         className="h-9 text-sm"
       />
+      <FieldLabel text="장소" tip="장소명이나 주소를 입력하고 Enter 또는 '검색'을 눌러 주세요. 결과를 선택하시면 주소·위도·경도가 자동 입력되고 지도와 이동시간에 반영됩니다." />
       <PlaceSearch
         onSelect={(p) =>
           onPatch(idx, {
@@ -3186,37 +3224,41 @@ const StopCard = memo(function StopCard({
         type="text"
         value={stop.address}
         onChange={(e) => onPatch(idx, { address: e.target.value })}
-        placeholder="주소 (검색으로 자동 또는 직접 입력)"
+        placeholder="주소 (검색 시 자동 입력 · 직접 입력 가능)"
+        aria-label={`${idx + 1}번 일정 주소`}
         className="h-9 text-sm"
       />
       <div className="grid grid-cols-3 gap-1.5">
-        <NumField label="위도" value={stop.latitude === '' ? 0 : stop.latitude} onChange={(n) => onPatch(idx, { latitude: n === 0 ? '' : n })} step={0.0001} small min={-180} tooltip="장소의 위도(33~39 한국 영역). 🔍 검색이나 지도 마커 드래그로 자동 채움. 비우면 동선·이동시간 계산에서 제외." />
-        <NumField label="경도" value={stop.longitude === '' ? 0 : stop.longitude} onChange={(n) => onPatch(idx, { longitude: n === 0 ? '' : n })} step={0.0001} small min={-180} tooltip="장소의 경도(124~132 한국 영역). 🔍 검색이나 지도 마커 드래그로 자동 채움. 위도와 함께 있어야 이동시간 산출 가능." />
+        <NumField label="위도" value={stop.latitude === '' ? 0 : stop.latitude} onChange={(n) => onPatch(idx, { latitude: n === 0 ? '' : n })} step={0.0001} small min={-180} tooltip="장소 검색 결과를 선택하시면 자동으로 입력됩니다(국내 33~39). 비어 있으면 지도와 이동시간 계산에서 제외됩니다." />
+        <NumField label="경도" value={stop.longitude === '' ? 0 : stop.longitude} onChange={(n) => onPatch(idx, { longitude: n === 0 ? '' : n })} step={0.0001} small min={-180} tooltip="장소 검색 결과를 선택하시면 자동으로 입력됩니다(국내 124~132). 위도와 함께 있어야 이동시간이 계산됩니다." />
         <div className="rounded-md p-1" style={{ backgroundColor: PAL.tealPale }}>
-          <NumField label="⏱ 체류시간(분)" value={stop.stayMin} onChange={(n) => onPatch(idx, { stayMin: n })} step={5} small tooltip="권장 체류시간 — 동선 합산에 사용. 청록색 강조" />
+          <NumField label="체류시간(분)" value={stop.stayMin} onChange={(n) => onPatch(idx, { stayMin: n })} step={5} small tooltip="이 장소에 머무는 시간(분)입니다. 도착·출발 시각과 전체 소요시간 계산에 반영됩니다. 예: 1시간 30분 → 90" />
         </div>
       </div>
       {meta.hasPrice && (
         <div className="mt-1 space-y-2 rounded-lg p-2.5" style={{ backgroundColor: PAL.bg }}>
           <div className="flex items-center justify-between">
-            <Label className="text-xs font-semibold" style={{ color: PAL.inkSoft }}>가격</Label>
+            <FieldLabel text="1인 가격" tip="'통합'은 성인 가격 하나만 입력하고 연령별 할인을 자동 적용합니다. '구분'은 성인·청소년·어린이 가격을 각각 직접 입력합니다." />
             <ModeToggle off="통합" on="구분" checked={stop.tiered} onChange={(b) => onPatch(idx, { tiered: b })} />
           </div>
           {!stop.tiered ? (
             <div className="flex items-end gap-2">
               <div className="flex-1">
-                <NumField label="성인 가격 (통합)" value={stop.unifiedPrice} onChange={(n) => onPatch(idx, { unifiedPrice: n })} step={1} currency tooltip="원 단위 — 입력한 금액이 1원까지 그대로 반영됩니다 (예: 입장료 30,000원이면 30000 입력)." />
+                <NumField label="성인 가격 (통합)" value={stop.unifiedPrice} onChange={(n) => onPatch(idx, { unifiedPrice: n })} step={1} currency tooltip="성인 1명 기준 입장료·식대·체험비(원)입니다. 예: 30,000원 → 30000. 오른쪽 '연령가중'을 켜시면 청소년·어린이·유아 요금이 자동 할인 적용됩니다." />
               </div>
-              <label className="pb-1.5 flex items-center gap-1 text-[10px] whitespace-nowrap" style={{ color: PAL.inkSoft }} title="ON: 청소년·어린이·유아는 multiplier로 자동 할인 / OFF: 모든 tier 동일 가격">
-                <input type="checkbox" checked={stop.applyAgeTier} onChange={(e) => onPatch(idx, { applyAgeTier: e.target.checked })} />
-                연령가중
-              </label>
+              <div className="flex items-center gap-1 pb-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap" style={{ color: PAL.inkSoft }}>
+                  <input type="checkbox" className="size-4" checked={stop.applyAgeTier} onChange={(e) => onPatch(idx, { applyAgeTier: e.target.checked })} />
+                  연령가중
+                </label>
+                <InfoTip label="연령가중" text="켜시면 청소년 70%·어린이 50%·유아 0%로 자동 할인해 계산합니다. 끄시면 모든 연령에 성인 가격을 동일하게 적용합니다." />
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              <NumField label="성인" value={stop.adultPrice} onChange={(n) => onPatch(idx, { adultPrice: n })} step={1} currency tooltip="성인 1인 입장료·식대·체험비. 원 단위 — 1원까지 그대로 반영(예: 30,000원→30000). 통합 모드는 가중치 자동 적용, 구분 모드는 연령별 직접 입력." />
-              <NumField label="청소년" value={stop.youthPrice} onChange={(n) => onPatch(idx, { youthPrice: n })} step={1} currency tooltip="청소년(만 13~18세) 1인 가격. 원 단위 — 1원까지 그대로 반영. 보통 성인의 70% 수준." />
-              <NumField label="어린이" value={stop.childPrice} onChange={(n) => onPatch(idx, { childPrice: n })} step={1} currency tooltip="어린이(만 4~12세) 1인 가격. 원 단위 — 1원까지 그대로 반영. 보통 성인의 50% 수준. 유아(만 0~3세)는 보통 무료." />
+              <NumField label="성인" value={stop.adultPrice} onChange={(n) => onPatch(idx, { adultPrice: n })} step={1} currency tooltip="성인 1명 요금(원)입니다. 예: 30,000원 → 30000" />
+              <NumField label="청소년" value={stop.youthPrice} onChange={(n) => onPatch(idx, { youthPrice: n })} step={1} currency tooltip="청소년(만 13~18세) 1명 요금(원)입니다. 현장 요금표 기준으로 입력해 주세요." />
+              <NumField label="어린이" value={stop.childPrice} onChange={(n) => onPatch(idx, { childPrice: n })} step={1} currency tooltip="어린이(만 4~12세) 1명 요금(원)입니다. 유아(만 0~3세)는 구분 모드에서 0원으로 계산됩니다." />
               <div>
                 <Label className="text-xs" style={{ color: PAL.mute }}>유아</Label>
                 <div className="flex h-9 items-center justify-center rounded-md border bg-white text-sm font-semibold" style={{ borderColor: PAL.line, color: PAL.mute }}>
@@ -3264,21 +3306,18 @@ function NumField({
     if (!focused) setDraft(value === 0 ? '' : String(value));
   }, [value, focused]);
 
-  // 자동 fallback — tooltip 미지정 시 label + (currency면 "원 단위 입력" 안내) 자동 표시
-  const hover = tooltip ?? `${label}${currency ? ' (원 단위, 숫자 입력)' : ''} — 마우스 휠/화살표로 ${step.toLocaleString('ko-KR')} 단위 조정 가능`;
+  // 말풍선 설명 — tooltip 미지정 시 라벨 기반 기본 안내(숫자만 입력, 원 단위)
+  const hover = tooltip ?? `${label}을(를) 숫자로 입력해 주세요.${currency ? ' 원 단위로 쉼표 없이 입력합니다(예: 50000).' : ''}`;
+  const descId = `${id}-desc`;
   return (
-    <div>
-      <Label htmlFor={id} className={small ? 'text-xs' : 'text-sm'} style={{ color: PAL.mute }} title={hover}>
-        {label}
-        {currency && value > 0 && (
-          <span className="ml-1 font-mono text-xs font-bold" style={{ color: PAL.inkSoft }}>
-            ₩{value.toLocaleString('ko-KR')}
-          </span>
-        )}
-        {tooltip && (
-          <span aria-hidden className="ml-1 cursor-help text-[10px]" style={{ color: PAL.violet }} title={hover}>ⓘ</span>
-        )}
-      </Label>
+    <div className="relative">
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id} className={`${small ? 'text-xs' : 'text-sm'} font-semibold`} style={{ color: PAL.inkSoft }}>
+          {label}
+        </Label>
+        <InfoTip text={hover} label={label} />
+      </div>
+      <span id={descId} className="sr-only">{hover}</span>
       <Input
         id={id}
         type="text"
@@ -3314,10 +3353,14 @@ function NumField({
           }
         }}
         className={small ? 'h-9 text-sm tabular-nums' : 'h-10 text-base tabular-nums font-semibold'}
-        title={hover}
-        aria-label={hover}
+        aria-describedby={descId}
         placeholder={currency ? '0' : ''}
       />
+      {currency && value > 0 && (
+        <div className="mt-0.5 text-xs font-semibold tabular-nums" style={{ color: PAL.mute }}>
+          ₩{value.toLocaleString('ko-KR')}
+        </div>
+      )}
     </div>
   );
 }
@@ -3437,11 +3480,12 @@ function BigStat({
   secondary?: string;
 }) {
   return (
-    <div className="rounded-2xl border bg-white p-4 elev-sm card-hover" style={{ borderColor: PAL.line }} title={tooltip}>
-      <div className="text-sm font-bold" style={{ color: PAL.mute }}>
-        {label}
+    <div className="rounded-2xl border bg-white p-4 elev-sm" style={{ borderColor: PAL.line }}>
+      <div className="flex items-start gap-1 text-sm font-bold" style={{ color: PAL.inkSoft }}>
+        <span>{label}</span>
+        {tooltip && <InfoTip label={label} text={tooltip} />}
       </div>
-      <div className="mt-1.5 text-3xl font-black tracking-tight" style={{ color: TONE_COLOR[tone] }}>
+      <div className="mt-1.5 whitespace-nowrap text-3xl font-black tracking-tight tabular-nums" style={{ color: TONE_COLOR[tone] }}>
         {value}
       </div>
       {secondary && (
@@ -3450,6 +3494,132 @@ function BigStat({
         </div>
       )}
     </div>
+  );
+}
+
+// 입력칸 위 작은 라벨 + 말풍선 도움말
+function FieldLabel({ text, tip }: { text: string; tip: string }) {
+  return (
+    <div className="-mb-1 flex items-center gap-1 text-xs font-semibold" style={{ color: PAL.inkSoft }}>
+      <span>{text}</span>
+      <InfoTip label={text} text={tip} />
+    </div>
+  );
+}
+
+// 섹션 제목 아이콘 칩 — 파스텔 바탕 + 진한색 선형 SVG (장식이므로 aria-hidden)
+const TONE_PALE: Record<string, string> = {
+  rose: PAL.rosePale, emerald: PAL.emeraldPale, violet: PAL.violetPale, amber: PAL.amberPale,
+  ink: PAL.line, teal: PAL.tealPale, sky: PAL.skyPale, orange: PAL.orangePale, red: PAL.redPale,
+};
+function SecIcon({ icon: Icon, tone }: { icon: LucideIcon; tone: keyof typeof TONE_PALE }) {
+  const fg = (PAL as Record<string, string>)[tone] ?? PAL.ink;
+  return (
+    <span className="sec-icon" style={{ backgroundColor: TONE_PALE[tone], color: fg }} aria-hidden="true">
+      <Icon className="size-4" strokeWidth={2.2} />
+    </span>
+  );
+}
+
+// 일정 유형별 SVG 아이콘 — 색 + 모양 이중 구분(색약 사용자도 유형 식별)
+const STOP_ICON: Record<StopType, LucideIcon> = {
+  departure: Flag,
+  waypoint: Signpost,
+  sight: Camera,
+  meal: Utensils,
+  experience: Ticket,
+  arrival: FlagTriangleRight,
+};
+
+// 한눈에 보는 결론 — 결과값을 "판정 1줄 + 핵심 수치 3개 + 쉬운 설명"으로 요약 (보고문 상단)
+function VerdictSummary({
+  salePrice,
+  costPerAdult,
+  perPersonItems,
+  partySharedTotal,
+  partyTotal,
+  channels,
+  bepByChannel,
+}: {
+  salePrice: number;
+  costPerAdult: number;
+  perPersonItems: number;
+  partySharedTotal: number;
+  partyTotal: number;
+  channels: ChannelState[];
+  bepByChannel: { channelCode: string; breakEvenN: number | null }[];
+}) {
+  const beps = bepByChannel
+    .filter((b) => channels.some((c) => c.code === b.channelCode))
+    .map((b) => b.breakEvenN)
+    .filter((n): n is number => n !== null);
+  const minPax = beps.length > 0 ? Math.min(...beps) : null;
+  const safePax = beps.length > 0 ? Math.max(...beps) : null;
+  const unreachable = channels.length - beps.length;
+  // 현재 인원 기준 채널별 예상 이익 = 수령액 × 인원 − (1인 개별 원가 × 인원 + 공통비) — 반올림 전 정밀값(수익표와 동일 기준)
+  const profits = channels.map((c) => ({
+    name: c.name,
+    v: salePrice * (1 - c.commission - c.cardFee) * partyTotal - (perPersonItems * partyTotal + partySharedTotal),
+  }));
+  const best = profits.reduce((a, b) => (b.v > a.v ? b : a), profits[0] ?? { name: '', v: 0 });
+  const worst = profits.reduce((a, b) => (b.v < a.v ? b : a), profits[0] ?? { name: '', v: 0 });
+
+  type Tone = { label: string; color: string; bg: string; text: string };
+  let tone: Tone;
+  if (channels.length === 0) {
+    tone = { label: '채널 설정 필요', color: PAL.violet, bg: PAL.violetPale, text: '켜진 판매 채널이 없습니다. 위 ‘판매 채널’에서 1개 이상 체크해 주시면 흑자 여부를 판정해 드립니다.' };
+  } else if (minPax === null) {
+    tone = { label: '적자 구조', color: PAL.red, bg: PAL.redPale, text: `어느 채널로 팔아도 수수료를 빼면 1인 원가 ${won(costPerAdult)}를 회수하지 못합니다. 판매가를 올리거나 원가를 줄여야 합니다.` };
+  } else if (partyTotal === 0) {
+    tone = { label: '인원 입력 필요', color: PAL.violet, bg: PAL.violetPale, text: `최소 ${minPax}명부터 흑자가 시작됩니다. 인원을 입력하면 지금 출발해도 되는지 판정합니다.` };
+  } else if (safePax !== null && partyTotal >= safePax && unreachable === 0) {
+    tone = { label: '전 채널 흑자', color: PAL.emerald, bg: PAL.emeraldPale, text: `현재 ${partyTotal}명이면 켜진 모든 채널에서 흑자입니다. 지금 조건으로 출발을 확정해도 됩니다.` };
+  } else if (partyTotal >= minPax) {
+    tone = { label: '일부 채널만 흑자', color: PAL.amber, bg: PAL.amberPale, text: unreachable > 0 && (safePax === null || partyTotal >= safePax)
+      ? `현재 ${partyTotal}명으로 흑자가 가능한 채널은 모두 흑자입니다. 다만 ${unreachable}개 채널은 지금 판매가로는 인원과 무관하게 적자입니다.`
+      : unreachable > 0
+        ? `현재 ${partyTotal}명은 수수료가 낮은 채널에서만 흑자입니다. ${safePax! - partyTotal}명을 더 모으시면 흑자가 가능한 채널은 모두 흑자가 되지만, ${unreachable}개 채널은 지금 가격으로는 인원과 관계없이 적자입니다.`
+        : `현재 ${partyTotal}명은 수수료가 낮은 채널에서만 흑자입니다. ${safePax! - partyTotal}명을 더 모으시면 모든 채널에서 흑자입니다.` };
+  } else {
+    tone = { label: '현재 인원 적자', color: PAL.red, bg: PAL.redPale, text: `현재 ${partyTotal}명으로는 모든 채널이 적자입니다. 최소 ${minPax - partyTotal}명을 더 모아야 흑자가 시작됩니다.` };
+  }
+  const marginPerHead = salePrice - costPerAdult;
+
+  return (
+    <section className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: tone.color, backgroundColor: PAL.surface }} aria-label="한눈에 보는 결론">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold tracking-wide" style={{ color: PAL.mute }}>한눈에 보는 결론</span>
+        <span className="inline-flex items-center rounded-full px-3 py-1 text-sm font-black" style={{ backgroundColor: tone.bg, color: tone.color }}>
+          {tone.label}
+        </span>
+      </div>
+      <p className="mt-2 text-base font-semibold leading-relaxed" style={{ color: PAL.ink }}>{tone.text}</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>
+          <div className="text-xs font-bold" style={{ color: PAL.mute }}>1인당 남는 금액 (수수료 전)</div>
+          <div className="mt-1 text-xl font-black tabular-nums" style={{ color: marginPerHead >= 0 ? PAL.emerald : PAL.red }}>{won(marginPerHead)}</div>
+          <div className="mt-0.5 text-xs tabular-nums" style={{ color: PAL.inkSoft }}>판매가 {won(salePrice)} − 원가 {won(costPerAdult)}</div>
+        </div>
+        <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>
+          <div className="text-xs font-bold" style={{ color: PAL.mute }}>흑자 시작 인원</div>
+          <div className="mt-1 text-xl font-black tabular-nums" style={{ color: PAL.ink }}>
+            {minPax === null ? '없음' : safePax !== null && safePax !== minPax ? `${minPax}~${safePax}명` : `${minPax}명`}
+          </div>
+          <div className="mt-0.5 text-xs" style={{ color: PAL.inkSoft }}>
+            {minPax === null ? '판매가 인상 필요' : safePax !== minPax ? '수수료 낮은 채널 ~ 높은 채널' : '켜진 채널 공통'}
+          </div>
+        </div>
+        <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>
+          <div className="text-xs font-bold" style={{ color: PAL.mute }}>현재 인원 예상 이익</div>
+          <div className="mt-1 text-xl font-black tabular-nums" style={{ color: partyTotal === 0 ? PAL.mute : best.v >= 0 ? PAL.emerald : PAL.red }}>
+            {partyTotal === 0 ? '—' : won(best.v)}
+          </div>
+          <div className="mt-0.5 text-xs" style={{ color: PAL.inkSoft }}>
+            {partyTotal === 0 ? '인원 입력 시 계산' : profits.length > 1 ? `최고 ${best.name} · 최저 ${worst.name} ${won(worst.v)}` : `${partyTotal}명 기준`}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -3495,22 +3665,24 @@ function AddBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-full px-4 py-1.5 text-sm font-bold disabled:opacity-40 hover:scale-105 transition"
-      style={{ backgroundColor: PAL.emeraldPale, color: PAL.emerald }}
+      className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border bg-white px-3 text-sm font-bold disabled:opacity-40"
+      style={{ borderColor: PAL.line, color: PAL.ink }}
+      title={disabled ? '최대 개수에 도달해 더 추가할 수 없습니다' : undefined}
     >
       {children}
     </button>
   );
 }
 
-function DeleteBtn({ onClick }: { onClick: () => void }) {
+function DeleteBtn({ onClick, label = '이 항목' }: { onClick: () => void; label?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded px-2 text-sm font-bold"
-      style={{ color: PAL.rose }}
-      title="삭제"
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-lg font-bold"
+      style={{ color: PAL.red }}
+      title={`${label} 삭제`}
+      aria-label={`${label} 삭제`}
     >
       ×
     </button>
@@ -3537,8 +3709,8 @@ function Manual({ num, title, children }: { num: number; title: string; children
 
 // ──────────────── 플랫폼 소개 카피 (PC 상단 · 모바일 하단) ────────────────
 function PlatformPitch({ placement }: { placement: 'top' | 'bottom' }) {
-  // PC 상단: lg 이상에서만 노출 / 모바일 하단: lg 미만에서만 노출
-  const visibilityClass = placement === 'top' ? 'hidden lg:block' : 'block lg:hidden';
+  // 실무 입력이 첫 화면에 오도록 소개 카피는 하단(bottom)에만 둔다 — 'top'은 하위호환용(lg 이상)
+  const visibilityClass = placement === 'top' ? 'hidden lg:block' : 'block';
   return (
     <section
       className={`${visibilityClass} rounded-2xl border p-5 sm:p-6`}

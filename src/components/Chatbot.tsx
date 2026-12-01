@@ -41,7 +41,7 @@ const SUGGESTIONS: string[] = [
   '판매가에서 수수료는 어떻게 차감되나요?',
   '차종 선택 시 인원이 자동 입력되나요?',
   '코스 좌표를 마우스로 옮길 수 있나요?',
-  'PWA로 설치하는 방법은?',
+  '앱으로 설치하는 방법은?',
 ];
 
 // 마크다운 lite — **굵게**·`code`·줄바꿈·불릿만 React 노드 트리로 변환
@@ -85,7 +85,7 @@ function renderMarkdownLite(text: string): React.ReactNode {
       const content = line.replace(/^\s*[•*]\s/, '');
       return (
         <div key={i} className="ml-3 flex gap-1.5">
-          <span aria-hidden style={{ color: '#6E37CC' }}>•</span>
+          <span aria-hidden style={{ color: '#7252C3' }}>•</span>
           <span>{renderInlineTokens(content, `b${i}`)}</span>
         </div>
       );
@@ -133,7 +133,9 @@ function saveHistory(msgs: Message[]) {
   try {
     const trimmed = msgs.slice(-MAX_HISTORY);
     localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
-  } catch {}
+  } catch (err) {
+    console.warn('[chatbot] 대화 기록 저장 실패:', err);
+  }
 }
 
 export function Chatbot({ context, openSignal }: Props) {
@@ -262,18 +264,19 @@ export function Chatbot({ context, openSignal }: Props) {
 
       if (res.status === 429) {
         const data = await res.json().catch(() => ({}));
-        setError(`요청이 너무 많습니다. ${data.retryAfter ?? 60}초 후 다시 시도해주세요.`);
+        setError(`요청이 너무 많습니다. ${data.retryAfter ?? 60}초 후 다시 시도해 주세요.`);
         setLoading(false);
         return;
       }
       if (res.status === 401) {
-        setError('세션이 만료되었습니다. 다시 로그인해주세요.');
+        setError('로그인 시간이 만료되었습니다. 다시 로그인해 주세요.');
         setLoading(false);
         return;
       }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(`응답 오류 (${res.status}) — ${data.error ?? '알 수 없는 오류'}`);
+        console.warn('[chatbot] 응답 오류:', res.status, data.error);
+        setError(`답변을 받지 못했습니다 (오류 코드 ${res.status}). 잠시 후 다시 시도해 주세요.`);
         setLoading(false);
         return;
       }
@@ -326,7 +329,7 @@ export function Chatbot({ context, openSignal }: Props) {
                 if (payload.provider) receivedProvider = payload.provider;
                 setMode(receivedMode);
                 if (receivedMode === 'rule-fallback' && payload.reason) {
-                  setError(`AI 일시 미사용 — ${payload.reason}`);
+                  setError(`AI를 일시적으로 사용할 수 없어 기본 안내로 답변합니다 (${payload.reason})`);
                 }
               } else if (event === 'delta' && payload.text) {
                 accumulated += payload.text;
@@ -344,7 +347,7 @@ export function Chatbot({ context, openSignal }: Props) {
             }
           }
         } finally {
-          reader.cancel().catch(() => {});
+          reader.cancel().catch((err) => console.warn('[chatbot] 응답 스트림 정리 실패:', err));
           setStreaming(false);
         }
         return;
@@ -353,7 +356,8 @@ export function Chatbot({ context, openSignal }: Props) {
       // 일괄 응답 폴백
       const data = await res.json().catch(() => ({}));
       if (!data.success) {
-        setError(`응답 오류 — ${data.error ?? '알 수 없는 오류'}`);
+        console.warn('[chatbot] 응답 오류:', data.error);
+        setError('답변을 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
         setLoading(false);
         return;
       }
@@ -367,7 +371,8 @@ export function Chatbot({ context, openSignal }: Props) {
       if (data.mode === 'ai' || data.mode === 'rule-fallback') setMode(data.mode);
       setLoading(false);
     } catch (err) {
-      setError(`네트워크 오류 — ${err instanceof Error ? err.message : String(err)}`);
+      console.warn('[chatbot] 네트워크 오류:', err);
+      setError('네트워크 연결을 확인하신 뒤 다시 시도해 주세요.');
       setLoading(false);
       setStreaming(false);
       // 스트리밍 중 추가한 빈 assistant placeholder(content==='')가 빈 말풍선으로 잔존하는 것을 방지 — 제거
@@ -392,8 +397,13 @@ export function Chatbot({ context, openSignal }: Props) {
   };
 
   const reset = () => {
+    if (!confirm('지금까지의 대화 내용을 모두 지우고 새로 시작하시겠습니까?')) return;
     setMessages([]);
-    try { localStorage.removeItem(HISTORY_KEY); } catch {}
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch (err) {
+      console.warn('[chatbot] 대화 기록 삭제 실패:', err);
+    }
     void chatDbClear();
     setError(null);
     setMode('unknown');
@@ -419,9 +429,9 @@ export function Chatbot({ context, openSignal }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition hover:scale-105 dark:bg-neutral-800 dark:text-neutral-100"
-        style={{ borderColor: 'var(--border, #E7E2D5)', minWidth: 36, minHeight: 36, color: '#6E37CC' }}
-        aria-label="AI 도우미 열기"
+        className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#EFECFF] dark:bg-neutral-800 dark:text-neutral-100"
+        style={{ borderColor: 'var(--border, #E4E7EE)', minWidth: 36, minHeight: 36, color: '#7252C3' }}
+        aria-label={open ? 'AI 도우미 닫기' : 'AI 도우미 열기'}
         aria-expanded={open}
         title="AI 투어 단가 도우미"
       >
@@ -436,11 +446,11 @@ export function Chatbot({ context, openSignal }: Props) {
           role="dialog"
           aria-label="AI 투어 단가 도우미"
           className="fixed inset-x-2 top-14 z-50 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-neutral-900 dark:text-neutral-100 sm:inset-x-auto sm:right-4 sm:top-18 sm:w-[400px]"
-          style={{ border: '1px solid var(--border, #E7E2D5)' }}
+          style={{ border: '1px solid var(--border, #E4E7EE)' }}
         >
             <header
               className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
-              style={{ borderColor: 'var(--border, #E7E2D5)' }}
+              style={{ borderColor: 'var(--border, #E4E7EE)' }}
             >
               <h2 className="flex items-center gap-2 text-base font-black tracking-tight">
                 <span aria-hidden>🤖</span>
@@ -448,18 +458,18 @@ export function Chatbot({ context, openSignal }: Props) {
                 <span
                   className="rounded-full px-2 py-0.5 text-[10px] font-black tracking-widest"
                   style={{
-                    backgroundColor: mode === 'ai' ? '#CDEDDB' : mode === 'rule-fallback' ? '#F7EBC4' : '#E4DCF6',
-                    color: mode === 'ai' ? '#138060' : mode === 'rule-fallback' ? '#A38420' : '#6E37CC',
+                    backgroundColor: mode === 'ai' ? '#D5FAE9' : mode === 'rule-fallback' ? '#FFF4CB' : '#EFECFF',
+                    color: mode === 'ai' ? '#177858' : mode === 'rule-fallback' ? '#7D6915' : '#7252C3',
                   }}
                   title={
                     mode === 'ai'
-                      ? 'Anthropic Claude API 응답 중'
+                      ? 'AI가 답변합니다'
                       : mode === 'rule-fallback'
-                      ? 'AI 미설정 — 룰 기반 즉답'
-                      : '응답 대기 중'
+                      ? '기본 안내 모드 — 자주 묻는 질문을 기준으로 답변합니다'
+                      : '질문을 기다리고 있습니다'
                   }
                 >
-                  {mode === 'ai' ? 'AI' : mode === 'rule-fallback' ? '룰' : '대기'}
+                  {mode === 'ai' ? 'AI' : mode === 'rule-fallback' ? '기본' : '대기'}
                 </span>
               </h2>
               <div className="flex items-center gap-1">
@@ -467,10 +477,10 @@ export function Chatbot({ context, openSignal }: Props) {
                   <button
                     type="button"
                     onClick={reset}
-                    className="rounded-lg border px-2 py-1 text-[11px] font-bold transition hover:scale-105"
-                    style={{ borderColor: 'var(--border, #E7E2D5)', color: '#4B5563' }}
+                    className="rounded-lg border bg-white px-2 py-1 text-[11px] font-bold transition-colors hover:bg-[#ECF0F8]"
+                    style={{ borderColor: 'var(--border, #E4E7EE)', color: '#424B5E' }}
                     aria-label="대화 초기화"
-                    title="새 대화 시작 (localStorage + IndexedDB 모두 비움)"
+                    title="지금까지의 대화를 지우고 새로 시작합니다"
                   >
                     ↻ 새 대화
                   </button>
@@ -479,7 +489,7 @@ export function Chatbot({ context, openSignal }: Props) {
                   type="button"
                   onClick={() => setOpen(false)}
                   className="rounded-lg border px-2 py-1 text-xs font-bold"
-                  style={{ borderColor: 'var(--border, #E7E2D5)' }}
+                  style={{ borderColor: 'var(--border, #E4E7EE)' }}
                   aria-label="도우미 닫기"
                 >
                   ✕
@@ -492,11 +502,11 @@ export function Chatbot({ context, openSignal }: Props) {
                 <>
                   <div
                     className="mb-3 rounded-lg border-l-4 px-3 py-2 text-xs leading-relaxed"
-                    style={{ borderColor: '#6E37CC', backgroundColor: '#E4DCF6', color: '#6E37CC' }}
+                    style={{ borderColor: '#7252C3', backgroundColor: '#EFECFF', color: '#7252C3' }}
                   >
-                    <strong>👋 안녕하세요!</strong> 투어 단가 빌더 사용법·BEP 계산·채널 분석 등 무엇이든 물어보세요. AI가 답변하지 못할 때는 룰 기반 FAQ가 자동 폴백됩니다.
+                    <strong>👋 안녕하세요!</strong> 투어 단가 빌더 사용법·BEP 계산·채널 분석 등 무엇이든 물어보세요. AI가 답변하기 어려울 때는 자주 묻는 질문을 기준으로 안내해 드립니다.
                   </div>
-                  <p className="mb-2 text-[11px] font-bold" style={{ color: '#52606D' }}>
+                  <p className="mb-2 text-[11px] font-bold" style={{ color: '#5A6478' }}>
                     💡 자주 묻는 질문
                   </p>
                   <ul className="space-y-1.5">
@@ -505,8 +515,8 @@ export function Chatbot({ context, openSignal }: Props) {
                         <button
                           type="button"
                           onClick={() => sendMessage(q)}
-                          className="w-full rounded-lg border bg-white px-3 py-2 text-left text-xs font-semibold transition hover:scale-[1.01] dark:bg-neutral-800 dark:text-neutral-100"
-                          style={{ borderColor: 'var(--border, #E7E2D5)', color: '#1F2937' }}
+                          className="w-full rounded-lg border bg-white px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-[#EFECFF] dark:bg-neutral-800 dark:text-neutral-100"
+                          style={{ borderColor: 'var(--border, #E4E7EE)', color: '#1D2433' }}
                         >
                           → {q}
                         </button>
@@ -527,8 +537,8 @@ export function Chatbot({ context, openSignal }: Props) {
                     }`}
                     style={
                       m.role === 'user'
-                        ? { backgroundColor: '#C0306B' }
-                        : { borderColor: 'var(--border, #E7E2D5)', color: '#1F2937' }
+                        ? { backgroundColor: '#B73564' }
+                        : { borderColor: 'var(--border, #E4E7EE)', color: '#1D2433' }
                     }
                   >
                     {m.role === 'assistant' ? (
@@ -537,8 +547,8 @@ export function Chatbot({ context, openSignal }: Props) {
                       <span>{m.content}</span>
                     )}
                     {m.meta?.mode === 'rule-fallback' && (
-                      <p className="mt-1.5 border-t pt-1 text-[10px]" style={{ borderColor: '#E7E2D5', color: '#A38420' }}>
-                        ⓘ 룰 기반 폴백 (AI 미설정/일시 실패)
+                      <p className="mt-1.5 border-t pt-1 text-[10px]" style={{ borderColor: '#E4E7EE', color: '#7D6915' }}>
+                        ⓘ AI를 일시적으로 사용할 수 없어 기본 안내로 답변했습니다
                       </p>
                     )}
                   </div>
@@ -549,7 +559,7 @@ export function Chatbot({ context, openSignal }: Props) {
                 <div className="flex justify-start">
                   <div
                     className="rounded-2xl border bg-white px-3 py-2 text-sm dark:bg-neutral-800"
-                    style={{ borderColor: 'var(--border, #E7E2D5)', color: '#4B5563' }}
+                    style={{ borderColor: 'var(--border, #E4E7EE)', color: '#424B5E' }}
                   >
                     <span className="inline-block animate-pulse">▍</span>
                     <span className="ml-1.5 dark:text-neutral-300">생각 중…</span>
@@ -557,8 +567,8 @@ export function Chatbot({ context, openSignal }: Props) {
                 </div>
               )}
               {streaming && (
-                <div className="text-center text-[10px]" style={{ color: '#6E37CC' }}>
-                  <span className="inline-block animate-pulse">▍</span> 스트리밍 중…
+                <div className="text-center text-[10px]" style={{ color: '#7252C3' }}>
+                  <span className="inline-block animate-pulse">▍</span> 답변 작성 중…
                 </div>
               )}
 
@@ -566,25 +576,25 @@ export function Chatbot({ context, openSignal }: Props) {
                 <div
                   role="alert"
                   className="mt-2 rounded-lg px-3 py-2 text-xs font-semibold"
-                  style={{ backgroundColor: '#FBE0E8', color: '#C0306B' }}
+                  style={{ backgroundColor: '#FFE8ED', color: '#B73564' }}
                 >
                   ⚠ {error}
                 </div>
               )}
             </div>
 
-            <form onSubmit={onSubmit} className="shrink-0 border-t p-3" style={{ borderColor: 'var(--border, #E7E2D5)' }}>
+            <form onSubmit={onSubmit} className="shrink-0 border-t p-3" style={{ borderColor: 'var(--border, #E4E7EE)' }}>
               <div className="flex items-end gap-2">
                 <textarea
                   ref={inputRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={onKeyDown}
-                  placeholder="질문을 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"
+                  placeholder="질문을 입력해 주세요 (Enter 전송 · Shift+Enter 줄바꿈)"
                   rows={2}
                   maxLength={2000}
                   className="flex-1 resize-none rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 dark:bg-neutral-800 dark:text-neutral-100"
-                  style={{ borderColor: 'var(--border, #E7E2D5)' }}
+                  style={{ borderColor: 'var(--border, #E4E7EE)' }}
                   disabled={loading || streaming}
                   aria-label="질문 입력"
                 />
@@ -592,15 +602,15 @@ export function Chatbot({ context, openSignal }: Props) {
                   type="submit"
                   disabled={loading || streaming || !input.trim()}
                   className="h-10 shrink-0 rounded-lg px-3 text-sm font-black text-white transition disabled:opacity-40"
-                  style={{ backgroundColor: '#6E37CC' }}
+                  style={{ backgroundColor: '#7252C3' }}
                   aria-label="질문 전송"
                   title="질문 전송 (Enter)"
                 >
                   전송
                 </button>
               </div>
-              <p className="mt-1.5 text-[10px]" style={{ color: '#52606D' }}>
-                분당 20회 제한 · 입력 컨텍스트는 답변 정확도를 위해 자동 첨부됩니다 · 메시지는 서버에 저장되지 않음
+              <p className="mt-1.5 text-[10px]" style={{ color: '#5A6478' }}>
+                AI 답변을 위해 질문과 현재 견적 요약(상품명·인원·차량·일정·판매가·채널 등)이 외부 AI 서비스(Anthropic)로 전송됩니다. 고객 연락처 등 개인정보는 입력하지 말아 주세요. 대화 내용은 이 브라우저에만 보관되며, 분당 20회까지 질문하실 수 있습니다.
               </p>
             </form>
         </div>

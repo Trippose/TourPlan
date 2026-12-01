@@ -14,6 +14,7 @@ export function PWAInstallPrompt() {
   const [isIos, setIsIos] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [showIosHint, setShowIosHint] = useState(false);
+  const [installErr, setInstallErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -61,13 +62,13 @@ export function PWAInstallPrompt() {
         <button
           type="button"
           onClick={() => setShowIosHint((s) => !s)}
-          className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition hover:scale-105 dark:bg-neutral-800 dark:text-neutral-100"
-          style={{ borderColor: 'var(--border, #E7E2D5)', minWidth: 36, minHeight: 36, color: '#C0306B' }}
+          className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#FFE8ED] dark:bg-neutral-800 dark:text-neutral-100"
+          style={{ borderColor: 'var(--border, #E4E7EE)', minWidth: 36, minHeight: 36, color: '#B73564' }}
           aria-label="iOS 설치 안내"
           title="iOS 홈 화면에 추가하는 방법"
         >
           <span aria-hidden>📲</span>
-          <span className="hidden sm:inline">설치</span>
+          <span>앱 설치</span>
         </button>
         {showIosHint && (
           <div
@@ -75,9 +76,9 @@ export function PWAInstallPrompt() {
             aria-modal="true"
             aria-label="iOS 홈 화면 추가 안내"
             className="absolute right-2 top-14 z-50 w-72 rounded-xl border bg-white p-3 text-xs shadow-lg dark:bg-neutral-900 dark:text-neutral-100"
-            style={{ borderColor: 'var(--border, #E7E2D5)' }}
+            style={{ borderColor: 'var(--border, #E4E7EE)' }}
           >
-            <p className="mb-1 font-bold" style={{ color: '#C0306B' }}>iOS 홈 화면에 추가</p>
+            <p className="mb-1 font-bold" style={{ color: '#B73564' }}>iOS 홈 화면에 추가</p>
             <ol className="ml-4 list-decimal space-y-1 leading-relaxed">
               <li>Safari 하단 <strong>공유 버튼</strong> 누르기</li>
               <li>스크롤해서 <strong>&quot;홈 화면에 추가&quot;</strong> 선택</li>
@@ -100,26 +101,36 @@ export function PWAInstallPrompt() {
   if (!event) return null;
 
   const onClick = async () => {
+    setInstallErr(null);
     try {
       await event.prompt();
       const choice = await event.userChoice;
       if (choice.outcome === 'accepted') setEvent(null);
-    } catch {
-      // 사용자 취소 등 — 무음 처리하지 않고 버튼 유지
+    } catch (err) {
+      // 설치 창 표시 실패(이미 한 번 닫은 설치 창 재호출 등) — 버튼은 유지하고 다른 설치 경로를 안내
+      console.warn('[pwa] 설치 창 표시 실패:', err);
+      setInstallErr('설치 창을 열지 못했습니다. 브라우저 메뉴의 "앱 설치" 또는 "홈 화면에 추가"를 이용해 주세요.');
     }
   };
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition hover:scale-105 dark:bg-neutral-800 dark:text-neutral-100"
-      style={{ borderColor: 'var(--border, #E7E2D5)', minWidth: 36, minHeight: 36, color: '#C0306B' }}
-      aria-label="이 앱 설치"
-      title="홈 화면·앱 목록에 설치"
-    >
-      <span aria-hidden>📲</span>
-      <span className="hidden sm:inline">설치</span>
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#FFE8ED] dark:bg-neutral-800 dark:text-neutral-100"
+        style={{ borderColor: 'var(--border, #E4E7EE)', minWidth: 36, minHeight: 36, color: '#B73564' }}
+        aria-label="이 앱 설치"
+        title="홈 화면·앱 목록에 설치"
+      >
+        <span aria-hidden>📲</span>
+        <span>앱 설치</span>
+      </button>
+      {installErr && (
+        <p role="alert" className="mt-1 text-[11px] font-semibold leading-relaxed" style={{ color: '#BE2E31' }}>
+          ⚠ {installErr}
+        </p>
+      )}
+    </>
   );
 }

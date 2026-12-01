@@ -111,18 +111,31 @@ export async function sha256Hex(text: string): Promise<string> {
     .join("");
 }
 
-// 슈퍼관리자 마스터 PIN — 작성자·개별 PIN과 무관하게 모든 항목을 열람·삭제할 수 있는
-// 운영자 지정 비밀번호. 개별 PIN을 모르는 항목도 이 값으로 전부 관리한다.
-export const SUPER_ADMIN_PIN = '5978';
-
-// 보관함 항목의 PIN 검증.
-//  - 슈퍼관리자 PIN(5978): 항상 통과(전체 권한)
+// 보관함 항목의 PIN 검증 — 서버(/api/library/unlock)가 판정한다(마스터 PIN은 서버에만 존재).
 //  - pinHash 없는 항목(하위호환): 항상 통과
-//  - 그 외: 항목별 PIN 해시 일치 시 통과
-export async function verifyLibraryPin(item: LibraryItem, pin: string): Promise<boolean> {
-  if (pin === SUPER_ADMIN_PIN) return true;
-  if (!item.pinHash) return true;
-  return (await sha256Hex(`${item.id}:${pin}`)) === item.pinHash;
+//  - 서버 항목: 서버 DB 해시로 검증 + 일치 시 본문(data) 수신(목록에는 보호 항목 본문이 없다)
+//  - 로컬 항목: 서버가 로컬 해시로 판정. 네트워크 실패 시에만 로컬 해시 비교로 폴백(마스터 PIN 불가)
+export async function verifyLibraryPin(
+  item: LibraryItem,
+  pin: string,
+): Promise<{ ok: boolean; data?: unknown; mode: 'none' | 'server' | 'local' | 'offline'; reason?: 'pin-mismatch' | 'rate-limited' | 'unauthorized' | 'server-error' }> {
+  if (!item.pinHash) return { ok: true, data: item.data, mode: 'none' };
+  const localHash = item.pinHash !== 'protected' ? item.pinHash : undefined;
+  try {
+    const r = await fetch('/api/library/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, pin, pinHash: localHash }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j?.ok) return { ok: true, data: j.mode === 'server' ? j.data : item.data, mode: j.mode === 'server' ? 'server' : 'local' };
+    const reason = r.status === 429 ? 'rate-limited' : r.status === 401 ? 'unauthorized' : r.status === 403 ? 'pin-mismatch' : 'server-error';
+    return { ok: false, mode: j?.mode === 'server' ? 'server' : 'local', reason };
+  } catch (e) {
+    console.warn('[storage] PIN 서버 확인 실패 — 로컬 해시로 판정:', e);
+    if (!localHash) return { ok: false, mode: 'offline' };
+    return { ok: (await sha256Hex(`${item.id}:${pin}`)) === localHash, data: item.data, mode: 'offline' };
+  }
 }
 
 // 저장된 data(payload)에서 목록 표시용 요약 추출 — page.tsx의 partyTotal 계산과 동일 규칙.
@@ -320,21 +333,35 @@ export async function saveToLibrarySmart(
   return { item, items: loadLibrary(), mode: 'local' };
 }
 
-// 삭제 — localStorage 삭제 후 서버 삭제 시도. 서버 성공 시 server 목록 반환.
-export async function deleteFromLibrarySmart(id: string): Promise<{ items: LibraryItem[]; mode: LibraryMode }> {
-  deleteFromLibrary(id);
+// 삭제 — 서버 삭제(PIN 서버 검증) 후 localStorage 삭제. 서버 거부·실패는 error로 호출부에 노출한다.
+export async function deleteFromLibrarySmart(
+  id: string,
+  pin = '',
+): Promise<{ items: LibraryItem[]; mode: LibraryMode; error?: string }> {
   if (typeof window !== 'undefined') {
     try {
-      const r = await fetch(`/api/library?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-      if (r.ok) {
-        const j = await r.json();
-        if (j?.ok && j.mode === 'server' && Array.isArray(j.items)) {
-          return { items: j.items as LibraryItem[], mode: 'server' };
-        }
+      const r = await fetch(`/api/library?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-library-pin': pin },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j?.ok && j.mode === 'server' && Array.isArray(j.items)) {
+        deleteFromLibrary(id);
+        return { items: j.items as LibraryItem[], mode: 'server' };
+      }
+      // DB 미설정(mode:'localStorage') 이외의 응답은 서버 거부·오류 — 로컬만 지우면 다음 열기 때
+      // 되살아나므로 지우지 않고 호출부에 알린다.
+      // reason 까지 확인 — DB 일시 오류(db-error)도 mode:'localStorage'로 오므로 미설정과 구분한다(적대 검증 M5)
+      if (!(r.ok && j?.mode === 'localStorage' && j?.reason === 'db-not-configured')) {
+        const error = r.status === 403 ? 'pin-mismatch' : r.status === 429 ? 'rate-limited' : r.status === 401 ? 'unauthorized' : 'server-error';
+        return { items: loadLibrary(), mode: 'server', error };
       }
     } catch (e) {
-      console.warn('[storage] remote delete 실패:', e);
+      console.warn('[storage] remote delete 실패 — 이 기기에서만 삭제:', e);
+      deleteFromLibrary(id);
+      return { items: loadLibrary(), mode: 'local', error: 'network' };
     }
   }
+  deleteFromLibrary(id);
   return { items: loadLibrary(), mode: 'local' };
 }

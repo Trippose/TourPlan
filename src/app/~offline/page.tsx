@@ -2,8 +2,8 @@
 // 서비스워커가 문서 요청 실패 시 이 페이지로 폴백.
 
 export const metadata = {
-  title: "오프라인 — 투어 단가 빌더",
-  description: "네트워크 연결이 끊겼습니다. 연결 복구 후 다시 시도하세요.",
+  title: "오프라인",
+  description: "네트워크 연결이 끊겼습니다. 연결이 복구되면 새로고침해 주세요.",
 };
 
 export default function OfflinePage() {
@@ -16,8 +16,8 @@ export default function OfflinePage() {
         alignItems: "center",
         justifyContent: "center",
         padding: "2rem",
-        backgroundColor: "#FAF7F2",
-        color: "#1F2937",
+        backgroundColor: "#F7F8FB",
+        color: "#1D2433",
         fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
         textAlign: "center",
       }}
@@ -27,7 +27,7 @@ export default function OfflinePage() {
           maxWidth: "480px",
           width: "100%",
           backgroundColor: "white",
-          border: "2px solid #E7E2D5",
+          border: "2px solid #E4E7EE",
           borderRadius: "1.5rem",
           padding: "2rem",
           boxShadow: "0 4px 24px rgba(0,0,0,0.06)",
@@ -41,8 +41,8 @@ export default function OfflinePage() {
             width: "72px",
             height: "72px",
             borderRadius: "50%",
-            backgroundColor: "#FBE0E8",
-            color: "#C0306B",
+            backgroundColor: "#FFE8ED",
+            color: "#B73564",
             fontSize: "2.5rem",
             margin: "0 auto 1rem",
           }}
@@ -61,14 +61,14 @@ export default function OfflinePage() {
         <p
           style={{
             fontSize: "0.95rem",
-            color: "#4B5563",
+            color: "#424B5E",
             lineHeight: 1.6,
             marginBottom: "1.5rem",
           }}
         >
-          네트워크 연결을 확인해주세요.
+          네트워크 연결을 확인해 주세요.
           <br />
-          연결이 복구되면 자동으로 페이지가 다시 로드됩니다.
+          연결이 복구되면 새로고침해 주세요.
         </p>
         <div
           style={{
@@ -76,16 +76,16 @@ export default function OfflinePage() {
             flexDirection: "column",
             gap: "0.5rem",
             fontSize: "0.85rem",
-            color: "#6B7280",
+            color: "#5A6478",
             textAlign: "left",
-            backgroundColor: "#FAF7F2",
+            backgroundColor: "#F7F8FB",
             padding: "1rem",
             borderRadius: "0.75rem",
           }}
         >
-          <div>✓ 이미 캐시된 페이지는 계속 사용 가능합니다</div>
-          <div>✓ 네트워크 복구 시 변경사항이 동기화됩니다</div>
-          <div>✓ 카카오 모빌리티 갱신은 연결 후 가능합니다</div>
+          <div>✓ 이미 열어 보신 화면은 연결 없이도 다시 열 수 있습니다</div>
+          <div>✓ 입력하신 견적은 이 기기에 저장되어 있습니다</div>
+          <div>✓ 지도와 이동시간 계산은 연결이 복구된 뒤 이용하실 수 있습니다</div>
         </div>
       </div>
     </main>

@@ -3,11 +3,13 @@
 //
 // 폴백 계약(no-silent-fallback): DB 미설정·오류 시 200 + { ok:false, mode:'localStorage' }로
 // 응답해 클라이언트가 기존 localStorage 경로로 안전하게 동작하게 한다(조용한 실패 없음).
-// PIN(삭제 보호)은 클라이언트 verifyLibraryPin로 검증한다(기존 동작 유지) — 서버는 저장소+인증 게이트.
+// PIN 보호(2026-12 서버 검증 전환): 목록 응답에는 실제 해시·보호 항목 본문을 싣지 않고(오프라인 대입·우회 차단),
+// 삭제·덮어쓰기는 서버가 PIN을 검증한다. 보호 항목 본문은 /api/library/unlock 에서 PIN 일치 시에만 내려준다.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AUTH_COOKIE, readAuthConfig, verifyAuthToken } from '@/lib/auth';
-import { isDbConfigured, dbListLibrary, dbSaveLibrary, dbDeleteLibrary } from '@/lib/library-db';
+import { isDbConfigured, dbListLibrary, dbSaveLibrary, dbDeleteLibrary, dbGetPinHash } from '@/lib/library-db';
+import { checkLibraryPin, clientIp, pinRateOk, PIN_PROTECTED_MARK } from '@/lib/library-pin';
 import type { LibraryItem } from '@/lib/storage';
 
 export const runtime = 'nodejs';
@@ -22,6 +24,10 @@ async function isAuthed(req: NextRequest): Promise<boolean> {
 // 폴백 응답 — DB 미설정/오류 시 클라이언트가 localStorage로 동작하도록 신호
 const fallback = (reason: string) =>
   NextResponse.json({ ok: false, mode: 'localStorage', reason }, { status: 200 });
+
+// 공개용 목록 — 보호 항목은 해시를 표식으로 바꾸고 본문(data)을 비운다.
+const publicItems = (items: LibraryItem[]): LibraryItem[] =>
+  items.map((i) => (i.pinHash ? { ...i, pinHash: PIN_PROTECTED_MARK, data: null } : i));
 
 const SummarySchema = z.object({
   packageName: z.string(),
@@ -47,7 +53,7 @@ export async function GET(req: NextRequest) {
   if (!(await isAuthed(req))) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
   try {
     const items = await dbListLibrary();
-    return NextResponse.json({ ok: true, mode: 'server', items });
+    return NextResponse.json({ ok: true, mode: 'server', items: publicItems(items) });
   } catch (e) {
     console.warn('[api/library] GET failed:', e);
     return fallback('db-error');
@@ -66,9 +72,17 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: 'bad-json' }, { status: 400 });
   }
+  if (item.pinHash === PIN_PROTECTED_MARK) {
+    return NextResponse.json({ ok: false, error: 'invalid-pin-hash' }, { status: 400 });
+  }
   try {
+    // 보호된 기존 항목은 같은 해시(동일 PIN으로 재업로드)일 때만 덮어쓸 수 있다.
+    const existing = await dbGetPinHash(item.id);
+    if (existing && existing !== item.pinHash) {
+      return NextResponse.json({ ok: false, error: 'pin-protected' }, { status: 403 });
+    }
     const items = await dbSaveLibrary(item);
-    return NextResponse.json({ ok: true, mode: 'server', items });
+    return NextResponse.json({ ok: true, mode: 'server', items: publicItems(items) });
   } catch (e) {
     console.warn('[api/library] POST failed:', e);
     return fallback('db-error');
@@ -80,9 +94,18 @@ export async function DELETE(req: NextRequest) {
   if (!(await isAuthed(req))) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
   const id = req.nextUrl.searchParams.get('id');
   if (!id) return NextResponse.json({ ok: false, error: 'missing-id' }, { status: 400 });
+  const pin = req.headers.get('x-library-pin') ?? '';
   try {
+    const stored = await dbGetPinHash(id);
+    // 보호 항목 삭제 시도는 unlock 과 같은 시도 제한을 받는다(마스터 PIN 대입 차단 — 적대 검증 H2)
+    if (stored && !pinRateOk(clientIp(req.headers))) {
+      return NextResponse.json({ ok: false, error: 'rate-limited' }, { status: 429 });
+    }
+    if (!checkLibraryPin(id, pin, stored)) {
+      return NextResponse.json({ ok: false, error: 'pin-mismatch' }, { status: 403 });
+    }
     const items = await dbDeleteLibrary(id);
-    return NextResponse.json({ ok: true, mode: 'server', items });
+    return NextResponse.json({ ok: true, mode: 'server', items: publicItems(items) });
   } catch (e) {
     console.warn('[api/library] DELETE failed:', e);
     return fallback('db-error');

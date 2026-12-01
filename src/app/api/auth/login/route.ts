@@ -83,11 +83,12 @@ export async function POST(req: NextRequest) {
   // 환경변수 누락 시 명시적 500 (운영자 알림)
   const cfg = readAuthConfig();
   if (!cfg) {
+    // 설정 변수명은 응답에 싣지 않는다(외부 노출 방지) — 운영자는 서버 로그로 확인
+    console.error('[auth/login] AUTH_PW1·AUTH_PW2·AUTH_SECRET 미설정');
     return NextResponse.json(
       {
         success: false,
         error: 'auth-not-configured',
-        hint: '.env.local 에 AUTH_PW1·AUTH_PW2·AUTH_SECRET 설정 필요 (각각 4자·4자·16자 이상)',
       },
       { status: 500 },
     );

@@ -67,10 +67,11 @@ export const metadata: Metadata = {
     title: "투어 패키지 단가 빌더",
     description: "1인 원가·채널별 BEP·매트릭스·운영 권장 자동 산출",
   },
+  // 로그인이 필요한 내부 도구 — 검색엔진 색인·링크 추적 차단
   robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+    index: false,
+    follow: false,
+    googleBot: { index: false, follow: false },
   },
   formatDetection: {
     telephone: false,
@@ -80,7 +81,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#C0306B",
+  themeColor: "#B73564",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -173,7 +174,7 @@ export default function RootLayout({
             폰트 스택은 한국어 시스템 폰트 우선 (외부 CDN 0 → 네트워크 의존 0). */}
         <style dangerouslySetInnerHTML={{ __html: `
           html,body{margin:0;padding:0;min-height:100%}
-          body{background:#FAF7F2;font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;color:#1F2937;-webkit-font-smoothing:antialiased}
+          body{background:#F7F8FB;font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;color:#1D2433;-webkit-font-smoothing:antialiased}
           .__login-grid{display:grid;place-items:center;min-height:100dvh;padding:1rem;box-sizing:border-box}
         `}} />
         {/* 다크모드 초기 적용 — FOUC 방지 (React 마운트 전 .dark 클래스 부여) */}

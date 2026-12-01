@@ -10,6 +10,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArithPlaceholder, type ArithValue } from './ArithChallenge';
 import { clearState, SESSION_FLAG } from '@/lib/storage';
+import { safeFrom } from '@/lib/safe-redirect';
 
 // 산술 4지선다는 SSR 비활성 — 첫 페인트부터 placeholder만, CSR 마운트 시 실제 위젯 렌더
 // → SSR/CSR 모두 동일 높이 160px 박스 → layout shift 0, "있고 없고 겹침" 깜빡임 제거
@@ -19,18 +20,18 @@ const ArithChallenge = dynamic(
 );
 
 const PAL = {
-  bg: '#FAF7F2',
+  bg: '#F7F8FB',
   surface: '#FFFFFF',
-  line: '#E7E2D5',
-  ink: '#1F2937',
-  inkSoft: '#4B5563',
-  mute: '#52606D',
-  rose: '#C0306B',
-  rosePale: '#FBE0E8',
-  emerald: '#138060',
-  emeraldPale: '#CDEDDB',
-  violet: '#6E37CC',
-  violetPale: '#E4DCF6',
+  line: '#E4E7EE',
+  ink: '#1D2433',
+  inkSoft: '#424B5E',
+  mute: '#5A6478',
+  rose: '#B73564',
+  rosePale: '#FFE8ED',
+  emerald: '#177858',
+  emeraldPale: '#D5FAE9',
+  violet: '#7252C3',
+  violetPale: '#EFECFF',
 };
 
 export default function LoginPage() {
@@ -42,7 +43,9 @@ export default function LoginPage() {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     setReason(sp.get('reason'));
-    setFrom(sp.get('from') ?? '/');
+    // 오픈 리다이렉트 차단 — URL 파서로 해석한 결과가 같은 출처일 때만 허용.
+    // 문자열 접두사 검사는 탭·개행("/\t/evil.example")으로 우회돼 외부 출처로 해석됐다(적대 검증 H1).
+    setFrom(safeFrom(sp.get('from'), window.location.origin));
   }, []);
 
   const [pw1, setPw1] = useState('');
@@ -63,11 +66,11 @@ export default function LoginPage() {
     }
     // 4지선다 검증 — 산술 정답 선택 안 했거나 틀리면 차단
     if (!arith || arith.selected === null) {
-      setMsg({ ok: false, text: '하단 산술 문제의 정답을 선택하세요.' });
+      setMsg({ ok: false, text: '아래 입력 확인 문제의 정답을 선택해 주세요.' });
       return;
     }
     if (arith.selected !== arith.answer) {
-      setMsg({ ok: false, text: `산술 정답이 아닙니다 (${arith.a} + ${arith.b} = ?). 다시 풀어주세요.` });
+      setMsg({ ok: false, text: `정답이 아닙니다 (${arith.a} + ${arith.b} = ?). 다시 선택해 주세요.` });
       return;
     }
     setLoading(true);
@@ -86,15 +89,16 @@ export default function LoginPage() {
         // 브라우저 세션 마커 설정 — 이 탭/창을 닫으면 자동 삭제돼 재방문 시 로그아웃된다.
         try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch { /* 무시 */ }
         // 메인으로 이동 (또는 원래 가려던 경로)
-        router.replace(from);
+        // 공유 링크(#q=…)로 들어와 로그인한 경우 — 견적 내용을 이어서 열 수 있게 fragment 유지
+        const hash = window.location.hash.startsWith('#q=') ? window.location.hash : '';
+        router.replace(from + hash);
       } else if (res.status === 429) {
         const retry = data.retryAfter ?? 60;
         setMsg({ ok: false, text: `로그인 시도가 너무 많습니다. ${retry}초 후 다시 시도하세요.` });
       } else if (res.status === 500 && data.error === 'auth-not-configured') {
-        setMsg({
-          ok: false,
-          text: '서버 설정 누락 — 운영자에게 문의 (.env.local AUTH_PW1·AUTH_PW2·AUTH_SECRET 설정 필요).',
-        });
+        setMsg({ ok: false, text: '서버 설정이 완료되지 않았습니다. 운영자에게 문의해 주세요.' });
+      } else if (res.status >= 500) {
+        setMsg({ ok: false, text: '서버에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요.' });
       } else {
         setMsg({ ok: false, text: '비밀번호가 일치하지 않습니다.' });
       }
@@ -123,7 +127,7 @@ export default function LoginPage() {
           marginLeft: 'auto',
           marginRight: 'auto',
           borderColor: 'var(--login-line, ' + PAL.line + ')',
-          boxShadow: '0 12px 32px rgba(192, 48, 107, 0.10)',
+          boxShadow: '0 12px 32px rgba(183, 53, 100, 0.10)',
         }}
         aria-label="비밀번호 인증"
       >
@@ -151,8 +155,7 @@ export default function LoginPage() {
             className="mt-4 rounded-lg border-l-4 px-3 py-2 text-xs leading-relaxed"
             style={{ borderColor: PAL.rose, backgroundColor: PAL.rosePale, color: PAL.rose }}
           >
-            <strong>서버 설정 안내</strong> — <code>.env.local</code>에 <strong>AUTH_PW1</strong>·
-            <strong>AUTH_PW2</strong>·<strong>AUTH_SECRET</strong>이 설정되지 않았습니다. 운영자에게 문의하세요.
+            서버 설정이 완료되지 않았습니다. 운영자에게 문의해 주세요.
           </div>
         )}
 
@@ -181,8 +184,8 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShow1((s) => !s)}
-                className="rounded-lg border px-2 text-xs font-bold transition hover:scale-105"
-                style={{ borderColor: PAL.line, color: PAL.mute, backgroundColor: 'white' }}
+                className="rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#ECF0F8]"
+                style={{ borderColor: PAL.line, color: PAL.mute }}
                 title={show1 ? '숨기기' : '보이기'}
                 aria-label={show1 ? '1차 비밀번호 숨기기' : '1차 비밀번호 보이기'}
               >
@@ -214,8 +217,8 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShow2((s) => !s)}
-                className="rounded-lg border px-2 text-xs font-bold transition hover:scale-105"
-                style={{ borderColor: PAL.line, color: PAL.mute, backgroundColor: 'white' }}
+                className="rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#ECF0F8]"
+                style={{ borderColor: PAL.line, color: PAL.mute }}
                 title={show2 ? '숨기기' : '보이기'}
                 aria-label={show2 ? '2차 비밀번호 숨기기' : '2차 비밀번호 보이기'}
               >
@@ -255,7 +258,7 @@ export default function LoginPage() {
         </button>
 
         <p className="mt-4 text-center text-[11px]" style={{ color: PAL.mute }}>
-          세션 24시간 유지 · 분당 5회 시도 제한 · 산술 4지선다 보안 · 모든 통신 HTTPS 권장
+          1시간 동안 사용하지 않거나 창을 닫으면 자동 로그아웃됩니다 · 분당 5회 시도 제한
         </p>
       </form>
     </div>

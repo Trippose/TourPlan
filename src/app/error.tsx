@@ -25,8 +25,8 @@ export default function Error({
         alignItems: "center",
         justifyContent: "center",
         padding: "2rem",
-        backgroundColor: "#FAF7F2",
-        color: "#1F2937",
+        backgroundColor: "#F7F8FB",
+        color: "#1D2433",
         fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
         textAlign: "center",
       }}
@@ -36,10 +36,10 @@ export default function Error({
           maxWidth: "560px",
           width: "100%",
           backgroundColor: "white",
-          border: "2px solid #FBE0E8",
+          border: "2px solid #FFE8ED",
           borderRadius: "1.5rem",
           padding: "2rem",
-          boxShadow: "0 4px 24px rgba(192,48,107,0.10)",
+          boxShadow: "0 4px 24px rgba(183, 53, 100,0.10)",
         }}
       >
         <div
@@ -50,8 +50,8 @@ export default function Error({
             width: "72px",
             height: "72px",
             borderRadius: "50%",
-            backgroundColor: "#FBE0E8",
-            color: "#C0306B",
+            backgroundColor: "#FFE8ED",
+            color: "#B73564",
             fontSize: "2rem",
             margin: "0 auto 1rem",
           }}
@@ -61,13 +61,13 @@ export default function Error({
         <h1 style={{ fontSize: "1.5rem", fontWeight: 800, marginBottom: "0.75rem" }}>
           페이지 오류
         </h1>
-        <p style={{ fontSize: "0.95rem", color: "#4B5563", lineHeight: 1.6, marginBottom: "1.25rem" }}>
+        <p style={{ fontSize: "0.95rem", color: "#424B5E", lineHeight: 1.6, marginBottom: "1.25rem" }}>
           예상치 못한 오류가 발생했습니다.
           <br />
-          잠시 후 다시 시도하거나, 페이지를 새로고침하세요.
+          잠시 후 다시 시도하시거나, 페이지를 새로고침해 주세요.
         </p>
         {error?.digest && (
-          <p style={{ fontSize: "0.75rem", color: "#9CA3AF", marginBottom: "1.25rem", fontFamily: "monospace" }}>
+          <p style={{ fontSize: "0.75rem", color: "#5A6478", marginBottom: "1.25rem", fontFamily: "monospace" }}>
             오류 ID: {error.digest}
           </p>
         )}
@@ -78,7 +78,7 @@ export default function Error({
             style={{
               padding: "0.75rem 1.5rem",
               borderRadius: "0.75rem",
-              backgroundColor: "#C0306B",
+              backgroundColor: "#B73564",
               color: "white",
               fontWeight: 700,
               border: "none",
@@ -95,9 +95,9 @@ export default function Error({
               padding: "0.75rem 1.5rem",
               borderRadius: "0.75rem",
               backgroundColor: "white",
-              color: "#1F2937",
+              color: "#1D2433",
               fontWeight: 700,
-              border: "2px solid #E7E2D5",
+              border: "2px solid #E4E7EE",
               cursor: "pointer",
               fontSize: "0.95rem",
             }}
@@ -109,15 +109,15 @@ export default function Error({
           style={{
             marginTop: "1.5rem",
             padding: "0.75rem 1rem",
-            backgroundColor: "#FAF7F2",
+            backgroundColor: "#F7F8FB",
             borderRadius: "0.75rem",
             fontSize: "0.8rem",
-            color: "#6B7280",
+            color: "#5A6478",
             textAlign: "left",
             lineHeight: 1.6,
           }}
         >
-          💡 <strong>입력값이 저장되어 있습니다</strong> — 새로고침해도 패키지명·일정·차량·가이드·채널 데이터는 유지됩니다.
+          💡 <strong>입력값이 저장되어 있습니다</strong> — 새로고침해도 패키지명·일정·차량·가이드·채널 데이터는 유지됩니다 (오류 직전 1초 이내 입력은 빠질 수 있습니다).
         </div>
       </div>
     </main>

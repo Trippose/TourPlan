@@ -6,12 +6,12 @@
 import { useState } from 'react';
 
 export const PAL = {
-  ink: '#1F2937',
-  inkSoft: '#4B5563',
-  mute: '#52606D',
-  line: '#E7E2D5',
-  violet: '#6E37CC',
-  violetPale: '#E4DCF6',
+  ink: '#1D2433',
+  inkSoft: '#424B5E',
+  mute: '#5A6478',
+  line: '#E4E7EE',
+  violet: '#7252C3',
+  violetPale: '#EFECFF',
 } as const;
 
 export interface ArithValue {
@@ -56,7 +56,7 @@ export function ArithChallenge({ onChange }: { onChange: (v: ArithValue) => void
   return (
     <fieldset className="rounded-xl border-2 p-3" style={{ borderColor: PAL.violetPale, minHeight: 168 }}>
       <legend className="px-2 text-xs font-black tracking-wider" style={{ color: PAL.violet }}>
-        🧮 보안 확인 — 산술 정답 1개 선택
+        입력 확인 — 정답을 선택해 주세요
       </legend>
       <div className="mb-2 text-center text-lg font-black tabular-nums" style={{ color: PAL.ink }}>
         {problem.a} <span style={{ color: PAL.mute }}>+</span> {problem.b} <span style={{ color: PAL.mute }}>=</span> ?
@@ -70,10 +70,11 @@ export function ArithChallenge({ onChange }: { onChange: (v: ArithValue) => void
               setSelected(c);
               notify(c);
             }}
-            className="h-10 rounded-lg border-2 text-sm font-black tabular-nums transition hover:scale-105"
+            className="h-10 rounded-lg border-2 bg-white text-sm font-black tabular-nums transition-colors hover:bg-[#ECF0F8]"
             style={{
               borderColor: selected === c ? PAL.violet : PAL.line,
-              backgroundColor: selected === c ? PAL.violetPale : 'white',
+              // 선택 시에만 인라인 배경 — 미선택은 bg-white + hover 색 변화
+              backgroundColor: selected === c ? PAL.violetPale : undefined,
               color: selected === c ? PAL.violet : PAL.inkSoft,
             }}
             aria-pressed={selected === c}
@@ -86,9 +87,9 @@ export function ArithChallenge({ onChange }: { onChange: (v: ArithValue) => void
       <button
         type="button"
         onClick={regen}
-        className="mt-2 w-full text-[11px] font-semibold underline-offset-2 hover:underline"
+        className="mt-2 min-h-9 w-full text-[11px] font-semibold underline-offset-2 hover:underline"
         style={{ color: PAL.mute }}
-        title="새 산술 문제로 교체"
+        title="새 문제로 바꾸기"
       >
         ↻ 문제 새로 받기
       </button>

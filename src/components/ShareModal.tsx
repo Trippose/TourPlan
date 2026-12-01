@@ -7,16 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 const PAL = {
-  bg: '#FAF7F2',
-  line: '#E7E2D5',
-  ink: '#1F2937',
-  mute: '#52606D',
-  violet: '#6E37CC',
-  violetPale: '#E4DCF6',
-  teal: '#0F807A',
-  tealPale: '#CCEDEB',
-  emerald: '#138060',
-  emeraldPale: '#CDEDDB',
+  bg: '#F7F8FB',
+  line: '#E4E7EE',
+  ink: '#1D2433',
+  mute: '#5A6478',
+  violet: '#7252C3',
+  violetPale: '#EFECFF',
+  teal: '#0E6F9F',
+  tealPale: '#DFF2FE',
+  emerald: '#177858',
+  emeraldPale: '#D5FAE9',
 };
 
 interface Props {
@@ -81,14 +81,13 @@ export function ShareModal({ open, onClose, payload }: Props) {
       errorCorrectionLevel: 'M',
       margin: 2,
       width: 240,
-      color: { dark: '#1F2937', light: '#FFFFFF' },
+      color: { dark: '#1D2433', light: '#FFFFFF' },
     })
       .then((dataUrl) => setQrDataUrl(dataUrl))
       .catch((err) => {
+        console.warn('[share] QR 생성 실패:', err);
         setQrErr(
-          err instanceof Error
-            ? `QR 생성 실패: ${err.message} (URL 길이 ${fullUrl.length}자 — QR 한계 약 2,953자 초과 가능)`
-            : '알 수 없는 오류',
+          `QR 코드를 만들지 못했습니다. 링크가 ${fullUrl.length.toLocaleString('ko-KR')}자로 QR에 담을 수 있는 길이(약 2,331자)를 넘었을 수 있습니다. 링크 복사를 이용해 주세요.`,
         );
         setQrDataUrl('');
       });
@@ -115,7 +114,8 @@ export function ShareModal({ open, onClose, payload }: Props) {
         copiedTimerRef.current = null;
       }, 2000);
     } catch (err) {
-      setCopyErr(`복사 실패 — 직접 선택 후 Ctrl+C 로 복사하세요 (${err instanceof Error ? err.message : '클립보드 권한 없음'})`);
+      console.warn('[share] 클립보드 복사 실패:', err);
+      setCopyErr('복사하지 못했습니다. 링크 칸을 선택한 뒤 Ctrl+C(휴대폰은 길게 눌러 복사)로 복사해 주세요.');
     }
   };
 
@@ -150,11 +150,11 @@ export function ShareModal({ open, onClose, payload }: Props) {
         <div className="mb-3 rounded-lg border-l-4 px-3 py-2 text-xs leading-relaxed"
           style={{ borderColor: PAL.teal, backgroundColor: PAL.tealPale, color: PAL.teal }}
         >
-          <strong>안내</strong> — 현재 입력값이 URL fragment(#)에 인코딩됩니다. 서버 전송·로그 노출 0건. 다른 기기에서 링크 열면 입력값 자동 복원.
+          <strong>안내</strong> — 현재 입력하신 견적이 링크에 담깁니다. 링크를 받는 분도 이 도구에 로그인해야 견적을 열 수 있습니다.
         </div>
 
         <div className="mb-3">
-          <label className="mb-1 block text-xs font-bold" style={{ color: PAL.mute }}>공유 URL ({url.length} bytes)</label>
+          <label className="mb-1 block text-xs font-bold" style={{ color: PAL.mute }}>공유 링크 ({url.length.toLocaleString('ko-KR')}자)</label>
           <div className="flex gap-1.5">
             <input
               type="text"
@@ -176,14 +176,14 @@ export function ShareModal({ open, onClose, payload }: Props) {
             </button>
           </div>
           {copyErr && (
-            <p role="alert" className="mt-1 text-[11px] font-semibold" style={{ color: '#C0306B' }}>
+            <p role="alert" className="mt-1 text-[11px] font-semibold" style={{ color: '#B73564' }}>
               ⚠ {copyErr}
             </p>
           )}
         </div>
 
         <div className="mb-3">
-          <p className="mb-2 text-xs font-bold" style={{ color: PAL.mute }}>QR 코드 (클라이언트 PNG 생성 · 외부 의존 0)</p>
+          <p className="mb-2 text-xs font-bold" style={{ color: PAL.mute }}>QR 코드</p>
           <div className="flex items-start gap-3">
             {qrDataUrl ? (
               <img
@@ -197,7 +197,7 @@ export function ShareModal({ open, onClose, payload }: Props) {
             ) : qrErr ? (
               <div
                 className="flex items-center justify-center rounded-lg border bg-yellow-50 p-2 text-[11px]"
-                style={{ borderColor: PAL.line, color: '#A38420', width: 180, height: 180 }}
+                style={{ borderColor: PAL.line, color: '#7D6915', width: 180, height: 180 }}
                 role="alert"
               >
                 ⚠ {qrErr}
@@ -211,14 +211,14 @@ export function ShareModal({ open, onClose, payload }: Props) {
               </div>
             )}
             <p className="text-[11px] leading-relaxed" style={{ color: PAL.mute }}>
-              모바일 카메라로 QR 스캔 → 견적 URL 자동 열림. QR 표준 한계 약 2,953자(M 오류복원), 현재 URL <strong>{url.length}자</strong>{' '}
-              {url.length > 2500 && <span style={{ color: '#A38420' }}>(스캔 실패 가능)</span>}.
+              휴대폰 카메라로 QR을 스캔하시면 견적 링크가 열립니다. QR에 담을 수 있는 링크 길이는 약 2,331자이며, 현재 링크는 <strong>{url.length.toLocaleString('ko-KR')}자</strong>입니다.{' '}
+              {url.length > 2000 && <span style={{ color: '#7D6915' }}>링크가 길어 스캔이 잘 되지 않을 수 있습니다.</span>}
             </p>
           </div>
         </div>
 
         <p className="text-[10px]" style={{ color: PAL.mute }}>
-          ⚠ 공유 URL은 입력값 전체를 포함합니다. 고객사·연락처 등 개인정보가 입력돼 있으면 공유 전 확인하세요. URL fragment는 서버로 전송되지 않습니다.
+          ⚠ 공유 링크에는 입력하신 내용이 모두 담깁니다. 고객사·연락처 등 개인정보가 들어 있다면 공유 전에 확인해 주세요. 링크에 담긴 견적 내용은 서버로 전송되지 않습니다.
         </p>
       </div>
     </div>

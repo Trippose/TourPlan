@@ -1,5 +1,5 @@
 // 헤더 작업 메뉴 — ⋯ 버튼 클릭 시 드롭다운으로 보조 작업 표시
-// 공유·도움말·설치·PDF·Excel·초기화·로그아웃 7개를 한 곳에 모아 헤더 과밀 박멸
+// 사용법 가이드·공유·보관함·PDF·Excel·초기화·로그아웃(+앱 설치)을 한 곳에 모아 헤더 과밀 해소
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -51,12 +51,12 @@ export function HeaderMenu({ items, extras }: Props) {
       <button
         type="button"
         onClick={() => setOpen((s) => !s)}
-        className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition hover:scale-105 no-print dark:bg-neutral-800 dark:text-neutral-100"
-        style={{ borderColor: 'var(--border, #E7E2D5)', color: '#4B5563', minWidth: 36 }}
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold transition-colors hover:bg-[#ECF0F8] no-print dark:bg-neutral-800 dark:text-neutral-100"
+        style={{ borderColor: 'var(--border, #E4E7EE)', color: '#424B5E', minWidth: 36 }}
         aria-label="작업 메뉴"
         aria-expanded={open}
         aria-haspopup="menu"
-        title="견적 작업 메뉴 (공유·도움말·설치·PDF·Excel·초기화·로그아웃)"
+        title="작업 메뉴 (사용법 가이드·공유·보관함·PDF·Excel·초기화·로그아웃)"
       >
         <span aria-hidden>⋯</span>
         <span className="hidden sm:inline">메뉴</span>
@@ -66,9 +66,9 @@ export function HeaderMenu({ items, extras }: Props) {
         <div
           role="menu"
           className="absolute right-0 top-11 z-50 w-64 rounded-xl border bg-white p-1.5 shadow-xl dark:bg-neutral-900"
-          style={{ borderColor: 'var(--border, #E7E2D5)' }}
+          style={{ borderColor: 'var(--border, #E4E7EE)' }}
         >
-          {extras && <div className="mb-1 border-b pb-1.5" style={{ borderColor: 'var(--border, #E7E2D5)' }}>{extras}</div>}
+          {extras && <div className="mb-1 border-b pb-1.5" style={{ borderColor: 'var(--border, #E4E7EE)' }}>{extras}</div>}
           {items.map((item) => (
             <button
               key={item.id}
@@ -79,7 +79,7 @@ export function HeaderMenu({ items, extras }: Props) {
                 item.onClick();
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800"
-              style={{ color: item.emphasized ? item.color : '#1F2937' }}
+              style={{ color: item.emphasized ? item.color : '#1D2433' }}
               title={item.description}
             >
               <span aria-hidden style={{ fontSize: 16, width: 22 }}>{item.icon}</span>
