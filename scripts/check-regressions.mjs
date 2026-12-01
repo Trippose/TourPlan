@@ -251,6 +251,9 @@ check('R33', 'KakaoMap SDK 로드 함수에 console 진단 메시지 (로드 실
 check('R34', 'CSP script-src에 dapi.kakao.com·t1.daumcdn.net 포함 (카카오 SDK 차단 방지)', () => {
   if (!/https:\/\/dapi\.kakao\.com/.test(nextConfig)) return 'CSP script-src에 dapi.kakao.com 누락 — 카카오 SDK 차단.';
   if (!/https:\/\/t1\.daumcdn\.net/.test(nextConfig)) return 'CSP script-src에 t1.daumcdn.net 누락 — 카카오 SDK 서브 스크립트 차단.';
+  // 2026-12 실측: SDK 본체가 t1.kakaocdn.net 에서 로드됨 — 누락 시 지도·장소검색 전체 불능
+  const scriptSrc = (nextConfig.match(/"script-src[^"]*"/) || [''])[0];
+  if (!/kakaocdn\.net/.test(scriptSrc)) return 'CSP script-src에 *.kakaocdn.net 누락 — 카카오 SDK 본체(kakao.js) 차단, 지도 빈 화면.';
   return true;
 });
 

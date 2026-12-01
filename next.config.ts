@@ -24,17 +24,19 @@ const CSP_DIRECTIVES = [
   // dev(http://localhost)에선 카카오 SDK가 현재 프로토콜(http)로 서브스크립트를 받으므로 http://t1.daumcdn.net 허용이 필요하다.
   // (실측: services 스크립트가 http://t1.daumcdn.net/mapjsapi/...kakao.js 로 로드돼 CSP https-only에 차단됨.)
   // 프로덕션(https)에선 카카오가 https://t1.daumcdn.net 을 사용하므로 http 항목은 dev 전용 안전망이다(mixed-content로 프로덕션 무영향).
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://dapi.kakao.com https://t1.daumcdn.net http://t1.daumcdn.net",
+  // 2026-12 실측: 카카오 SDK 로더가 본체를 t1.kakaocdn.net/mapjsapi/.../kakao.js 에서 받도록 바뀌어
+  // daumcdn만 허용하던 CSP에 차단 → 지도·장소검색 전체 불능. *.kakaocdn.net(±http)을 함께 허용한다.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://dapi.kakao.com https://t1.daumcdn.net http://t1.daumcdn.net https://*.kakaocdn.net http://*.kakaocdn.net",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "img-src 'self' data: blob: https://t1.daumcdn.net https://*.daumcdn.net https://*.kakao.com http://t1.daumcdn.net http://*.daumcdn.net",
+  "img-src 'self' data: blob: https://t1.daumcdn.net https://*.daumcdn.net https://*.kakao.com http://t1.daumcdn.net http://*.daumcdn.net https://*.kakaocdn.net http://*.kakaocdn.net",
   // 카카오 장소·주소 검색(Places.keywordSearch)은 dev(http)에서 http://dapi.kakao.com 으로 XHR 한다(실측: [FAILED] csp).
   // → http://dapi.kakao.com 허용 필요. 프로덕션(https)에선 https://dapi.kakao.com 사용(둘 다 허용).
   // 지도 배경 타일(mts.daumcdn.net 등)은 서비스워커가 fetch()로 가져오는데, fetch는 connect-src
   // 적용을 받는다. t1만 있고 mts가 없어 SW fetch가 CSP 차단(net::ERR_FAILED)됐다(실측: 콘솔
   // "Connecting to mts.daumcdn.net violates ... connect-src" 위반 메시지). img-src와 동일하게
   // *.daumcdn.net(±http)을 추가해 모든 카카오 타일 호스트(t1·map·mts)의 SW fetch를 허용한다.
-  "connect-src 'self' https://dapi.kakao.com http://dapi.kakao.com https://apis-navi.kakaomobility.com https://t1.daumcdn.net https://*.daumcdn.net http://t1.daumcdn.net http://*.daumcdn.net",
+  "connect-src 'self' https://dapi.kakao.com http://dapi.kakao.com https://apis-navi.kakaomobility.com https://t1.daumcdn.net https://*.daumcdn.net http://t1.daumcdn.net http://*.daumcdn.net https://*.kakaocdn.net http://*.kakaocdn.net",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
