@@ -45,7 +45,7 @@ import { ValidationBanner } from '@/components/ValidationBanner';
 import { InfoTip } from '@/components/InfoTip';
 import {
   BookOpen, Bus, Camera, Clock, Flag, FlagTriangleRight, Grid3x3, Languages, Lightbulb,
-  Map as MapIcon, Package, Route, Signpost, Store, Tag, Target, Ticket, Users, Utensils,
+  Map as MapIcon, Package, Route, Signpost, Store, Tag, Ticket, Users, Utensils,
   type LucideIcon,
 } from 'lucide-react';
 import { analyzeChannels, computeCost, DEFAULT_CHANNELS } from '@/lib/pricing';
@@ -57,6 +57,7 @@ import type {
   StopType,
 } from '@/lib/pricing';
 import { computeItinerary, formatMin } from '@/lib/itinerary';
+import { decodeShare, isShareHash } from '@/lib/share-codec';
 import {
   loadState, saveState, clearState, SESSION_FLAG,
   loadLibrary, loadLibrarySmart, saveToLibrarySmart, deleteFromLibrarySmart, verifyLibraryPin, migrateSlotsToLibrary, LIBRARY_MAX,
@@ -273,6 +274,16 @@ function sanitizeChannel(c: unknown, idx = 0): ChannelState {
   };
 }
 
+// 일정 배열을 일자 순으로 안정 정렬 — 화면(일자별 그룹)과 계산(도착시각·이동 구간)의 순서를 일치시킨다.
+// 2026-12 실측 결함: 카드를 항상 배열 끝에 붙여 [D1, D2, D1] 처럼 섞이면 도착시각이 중간에 리셋되고
+// 이동 구간이 화면상 이웃이 아닌 카드 사이로 계산됐다.
+function sortStopsByDay(rs: StopRow[]): StopRow[] {
+  return rs
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.dayNumber ?? 1) - (b.s.dayNumber ?? 1) || a.i - b.i)
+    .map((x) => x.s);
+}
+
 const DEFAULT_CHANNEL_STATE: ChannelState[] = DEFAULT_CHANNELS.map((c) => ({
   code: c.code,
   name: c.name,
@@ -283,7 +294,7 @@ const DEFAULT_CHANNEL_STATE: ChannelState[] = DEFAULT_CHANNELS.map((c) => ({
 
 // 음수는 "−₩500,000" (회계 표기) — "₩-500,000"은 부호를 놓치기 쉽다
 const won = (n: number) => {
-  const r = Math.round(n);
+  const r = Math.round(n) || 0; // −0 → 0 ("₩-0" 표시 방지 — 재검증 N2)
   return r < 0 ? `−₩${Math.abs(r).toLocaleString('ko-KR')}` : `₩${r.toLocaleString('ko-KR')}`;
 };
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
@@ -295,7 +306,8 @@ const parseSeats = (kind: string): number | null => {
   const n = Number(m[1]);
   return Number.isFinite(n) && n > 0 && n <= 100 ? n : null;
 };
-const fmtTime = (min: number) => {
+const fmtTime = (min: number): string => {
+  if (min >= 1440) return `익일 ${fmtTime(min - 1440 * Math.floor(min / 1440))}`;
   const h = Math.floor(min / 60) % 24;
   const m = Math.floor(min % 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -421,7 +433,7 @@ export default function BuilderPage() {
     } else {
       fetch('/api/auth/logout', { method: 'POST' }).finally(() => {
         // 공유 링크(#q=…)로 들어온 경우 로그인 후 견적이 복원되도록 해시를 보존한다
-        window.location.replace('/login' + (window.location.hash.startsWith('#q=') ? window.location.hash : ''));
+        window.location.replace('/login' + (isShareHash(window.location.hash) ? window.location.hash : ''));
       });
     }
   }, []);
@@ -430,15 +442,11 @@ export default function BuilderPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hash = window.location.hash;
-    if (!hash.startsWith('#q=')) return;
+    if (!isShareHash(hash)) return;
+    void (async () => {
     try {
-      const encoded = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
-      const pad = encoded.length % 4 === 0 ? '' : '='.repeat(4 - (encoded.length % 4));
-      const bin = atob(encoded + pad);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const json = new TextDecoder().decode(bytes);
-      const data = JSON.parse(json);
+      // 압축(#z=)·기존(#q=) 공유 링크 모두 해석
+      const data = await decodeShare(hash);
       if (typeof data.packageName === 'string') setPackageName(data.packageName);
       if (typeof data.partyTiered === 'boolean') setPartyTiered(data.partyTiered);
       if (typeof data.totalPax === 'number') setTotalPax(finiteNum(data.totalPax));
@@ -448,7 +456,7 @@ export default function BuilderPage() {
       if (typeof data.infant === 'number') setInfant(finiteNum(data.infant));
       if (Array.isArray(data.vehicles)) setVehicles(data.vehicles.map(sanitizeVehicle));
       if (Array.isArray(data.guides)) setGuides(data.guides.map(sanitizeGuide));
-      if (Array.isArray(data.stops)) setStops(data.stops.map(sanitizeStop));
+      if (Array.isArray(data.stops)) setStops(sortStopsByDay(data.stops.map(sanitizeStop)));
       if (typeof data.startTime === 'string') setStartTime(data.startTime);
       if (typeof data.salePrice === 'number') setSalePrice(Math.max(0, finiteNum(data.salePrice)));
       if (Array.isArray(data.channels) && data.channels.length > 0) setChannels(data.channels.map(sanitizeChannel));
@@ -466,7 +474,10 @@ export default function BuilderPage() {
       window.history.replaceState(null, '', window.location.pathname);
     } catch (err) {
       console.warn('[share] URL fragment 복원 실패:', err);
+      setStorageMsg('⚠ 공유 링크를 열지 못했습니다 — 링크가 잘렸는지 확인해 주세요');
+      setTimeout(() => setStorageMsg(null), 4000);
     }
+    })();
   }, []);
 
   // 마운트 시 localStorage 복원 (1회)
@@ -499,7 +510,7 @@ export default function BuilderPage() {
       if (typeof saved.infant === 'number') setInfant(finiteNum(saved.infant));
       if (Array.isArray(saved.vehicles)) setVehicles(saved.vehicles.map(sanitizeVehicle));
       if (Array.isArray(saved.guides)) setGuides(saved.guides.map(sanitizeGuide));
-      if (Array.isArray(saved.stops)) setStops(saved.stops.map(sanitizeStop));
+      if (Array.isArray(saved.stops)) setStops(sortStopsByDay(saved.stops.map(sanitizeStop)));
       if (typeof saved.startTime === 'string') setStartTime(saved.startTime);
       if (typeof saved.salePrice === 'number') setSalePrice(Math.max(0, finiteNum(saved.salePrice)));
       if (Array.isArray(saved.channels) && saved.channels.length > 0) setChannels(saved.channels.map(sanitizeChannel));
@@ -637,7 +648,7 @@ export default function BuilderPage() {
     setInfant(typeof d.infant === 'number' ? finiteNum(d.infant) : 0);
     setVehicles(Array.isArray(d.vehicles) ? d.vehicles.map(sanitizeVehicle) : []);
     setGuides(Array.isArray(d.guides) ? d.guides.map(sanitizeGuide) : []);
-    setStops(Array.isArray(d.stops) ? d.stops.map(sanitizeStop) : []);
+    setStops(Array.isArray(d.stops) ? sortStopsByDay(d.stops.map(sanitizeStop)) : []);
     setStartTime(typeof d.startTime === 'string' ? d.startTime : '08:00');
     setSalePrice(typeof d.salePrice === 'number' ? Math.max(0, finiteNum(d.salePrice)) : 0);
     setChannels(Array.isArray(d.channels) && d.channels.length > 0 ? d.channels.map(sanitizeChannel) : DEFAULT_CHANNEL_STATE);
@@ -767,18 +778,38 @@ export default function BuilderPage() {
         perPersonItems: cost.byTier.adult?.perPersonItems ?? 0,
         partySharedTotal: cost.partySharedTotal,
         salePrice,
-        channels: activeChannels.length > 0 ? activeChannels : DEFAULT_CHANNELS,
+        channels: activeChannels, // 켜진 채널만 — 0개면 기본 채널로 몰래 대체하지 않는다(감사 F10)
         includeBepRows: true, // 채널별 BEP 인원을 수익표에 별도 행으로 자동 삽입·강조
       }),
     [cost, salePrice, activeChannels],
   );
+
+  const noChannels = activeChannels.length === 0;
+  // 정밀 그룹 원가 = Σ(연령별 1인 개별비 × 인원) + 공통비 — 반올림 전 값(감사 F2·F8·F9).
+  // 통합 모드는 성인 1구간이라 개별비 × 인원 + 공통비와 같다.
+  const groupCostExact = useMemo(
+    () => Object.values(cost.byTier).reduce((sum, t) => sum + (t ? t.count * t.perPersonItems : 0), 0) + cost.partySharedTotal,
+    [cost],
+  );
+  // 평균 1인 원가(정밀) — 인원이 0이면 공통비를 나눌 수 없어 계산하지 않는다(감사 F6)
+  const avgCostExact = partyTotal > 0 ? groupCostExact / partyTotal : null;
+  // 현재 인원으로 수수료율 rate 채널에서 원가를 회수하는 최소 판매가(원, 올림·부동소수 잔차 보정)
+  const minSaleFor = (rate: number): number | null => {
+    if (avgCostExact === null || rate >= 1) return null;
+    const x = avgCostExact / (1 - rate);
+    return Math.abs(x - Math.round(x)) < 1e-6 ? Math.round(x) : Math.ceil(x);
+  };
+  // 켜진 채널 중 수수료(판매+카드)가 가장 높은 채널
+  const worstChannel = activeChannels.length > 0
+    ? channels.filter((c) => c.enabled).reduce((w, c) => (c.commission + c.cardFee > w.commission + w.cardFee ? c : w))
+    : null;
 
   // 각 채널별 "첫 흑자 도달 인원" — 수익표 cell 강조용 (BEP와 동일하지만 표시 위치 명확)
   const firstProfitablePaxByChannel = useMemo(() => {
     const map = new Map<string, number>();
     for (const row of channelAnalysis.matrix) {
       for (const cell of row.cells) {
-        if (cell.profitRate >= 0 && !map.has(cell.channelCode)) {
+        if (cell.profitable && !map.has(cell.channelCode)) {
           map.set(cell.channelCode, row.pax);
         }
       }
@@ -795,6 +826,7 @@ export default function BuilderPage() {
           longitude: typeof s.longitude === 'number' ? s.longitude : undefined,
           recommendedStayMin: s.stayMin,
           travelFromPrevMin: typeof s.travelFromPrevMin === 'number' ? s.travelFromPrevMin : undefined,
+          dayNumber: s.dayNumber ?? 1,
         })),
       ),
     [stops],
@@ -815,6 +847,15 @@ export default function BuilderPage() {
   // 총 일자 수 — 박수(nights) + 1, 최소 1
   const totalDays = useMemo(() => Math.max(1, nights + 1), [nights]);
 
+  // 일수보다 큰 일자의 카드는 마지막 날로 옮긴다 — 롱스테이 박수를 줄이고 저장된 경우 등 숨은 카드가 원가에 남지 않게(재검증 잔여)
+  useEffect(() => {
+    // 롱스테이 박수를 타이핑하는 도중(6박 미만 순간)에는 건드리지 않는다 — R2 재발 방지
+    if (productType === 'longstay' && nights < 6) return;
+    if (stops.some((st) => (st.dayNumber ?? 1) > totalDays)) {
+      setStops((rs) => sortStopsByDay(rs.map((st) => ({ ...st, dayNumber: Math.min(st.dayNumber ?? 1, totalDays) }))));
+    }
+  }, [totalDays, stops, productType, nights]);
+
   // 일자별 도착·출발 시각 누적 계산. 일자 바뀔 때 startTime으로 reset, 이동시간 0.
   // 도착시각 고정(arriveFixed)이 있는 카드는 그 시각으로 못박고, 이후 카드는 거기서 누적 재시작.
   const scheduleTimes = useMemo(() => {
@@ -833,13 +874,31 @@ export default function BuilderPage() {
       // 도착시각 고정 우선 — 유효한 HH:MM이면 누적값을 무시하고 그 시각으로 도착 확정.
       const fixedArrive = parseHHMM(s.arriveFixed);
       const fixed = fixedArrive !== null;
-      const arrive = fixed ? fixedArrive : cursor + moveMin;
+      // 앞 일정 기준 자연 도착 시각 — cursor 갱신 전에 계산(재검증 R1: 갱신 후 계산해 모든 고정 카드에 거짓 경고)
+      const natural = cursor + moveMin;
+      const arrive = fixed ? fixedArrive : natural;
       const depart = arrive + (s.stayMin || 0);
+      // 도착 고정이 앞 일정 기준 도착보다 이르면 일정이 맞지 않음 — 그날 첫 카드는 비교 대상 없음
+      const early = fixed && !dayChanged && i > 0 && fixedArrive < natural ? natural : null;
       cursor = depart;
       prevDay = curDay;
-      return { arrive, depart, day: curDay, fixed };
+      return { arrive, depart, day: curDay, fixed, early };
     });
   }, [stops, startTime, itinerary]);
+
+  // 일자별 실제 소요 = 그날 마지막 출발 − 첫 도착(도착 고정으로 생긴 대기 포함)
+  const dayDurations = useMemo(() => {
+    const m = new Map<number, { first: number; last: number }>();
+    for (const t of scheduleTimes) {
+      const e = m.get(t.day);
+      if (!e) m.set(t.day, { first: t.arrive, last: t.depart });
+      else { e.first = Math.min(e.first, t.arrive); e.last = Math.max(e.last, t.depart); }
+    }
+    return [...m.values()].map((v) => Math.max(0, v.last - v.first));
+  }, [scheduleTimes]);
+  const spanTotalMin = dayDurations.reduce((a, b) => a + b, 0);
+  const longestDayMin = dayDurations.length > 0 ? Math.max(...dayDurations) : 0;
+  const waitTotalMin = Math.max(0, spanTotalMin - itinerary.totalStayMin - itinerary.totalTravelMin);
 
   // AI 인사이트 (룰 기반)
   const insights = useMemo<Insight[]>(() => {
@@ -863,23 +922,31 @@ export default function BuilderPage() {
         });
       }
     }
-    if (salePrice > 0 && cost.costPerAdult > 0) {
+    if (noChannels) {
+      // 채널 0개 — 손해 판정 대신 설정 안내(재검증 R4)
+      out.push({ level: 'info', text: '켜진 판매 채널이 없습니다 — 판매 채널을 1개 이상 체크하시면 손익을 판정해 드립니다.' });
+    } else if (salePrice > 0 && cost.costPerAdult > 0) {
       const bep = channelAnalysis.bep.bestMin;
-      if (bep === null) {
+      // 현재 인원 판정은 실제 예상 이익(정밀 그룹 원가 기준)의 부호로 — 결론 카드와 같은 기준(재검증 F2)
+      const bestProfit = partyTotal > 0
+        ? Math.max(...channels.filter((c) => c.enabled).map((c) => salePrice * (1 - c.commission - c.cardFee) * partyTotal - groupCostExact))
+        : null;
+      const adultNote = partyTiered ? '성인 요금 기준 ' : '';
+      if (bep === null && (bestProfit === null || bestProfit < -0.5)) {
         out.push({
           level: 'critical',
           text: '지금 가격으로는 몇 명을 모아도 손해입니다 — 판매가를 올리시거나 원가를 줄여 주세요.',
         });
-      } else if (partyTotal > 0) {
-        if (partyTotal >= bep) {
+      } else if (bestProfit !== null) {
+        if (bestProfit >= -0.5) {
           out.push({
             level: 'good',
-            text: `현재 ${partyTotal}명으로 이익이 납니다 — 가장 유리한 채널 기준 ${bep}명부터 흑자입니다.`,
+            text: `현재 ${partyTotal}명으로 이익이 납니다 — 가장 유리한 채널 기준 예상 이익 ${won(bestProfit)}입니다.`,
           });
-        } else {
+        } else if (bep !== null) {
           out.push({
             level: 'warn',
-            text: `아직 손해 구간입니다 — ${bep - partyTotal}명을 더 모으시면(총 ${bep}명) 흑자가 됩니다.`,
+            text: `아직 손해 구간입니다 — ${adultNote}${Math.max(1, bep - partyTotal)}명을 더 모으시면(총 ${Math.max(bep, partyTotal + 1)}명) 흑자가 됩니다.`,
           });
         }
       }
@@ -890,12 +957,11 @@ export default function BuilderPage() {
         text: '인원이 0명이라 차량·가이드 비용이 1인 원가에 아직 나뉘지 않았습니다.',
       });
     }
-    if (itinerary.totalMin > 0) {
-      const h = itinerary.totalMin / 60;
-      if (h > 12)
-        out.push({ level: 'warn', text: `전체 일정이 ${formatMin(itinerary.totalMin)}로 하루 일정으로는 깁니다 — 1박 추가를 검토해 주세요.` });
-      else if (h > 0 && partyTotal > 0)
-        out.push({ level: 'info', text: `전체 일정 ${formatMin(itinerary.totalMin)} (머무는 시간 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)})` });
+    if (spanTotalMin > 0) {
+      if (longestDayMin > 12 * 60)
+        out.push({ level: 'warn', text: `가장 긴 날의 일정이 ${formatMin(longestDayMin)} — 하루 일정으로는 깁니다. 일정을 나누거나 1박 추가를 검토해 주세요.` });
+      else if (partyTotal > 0)
+        out.push({ level: 'info', text: `전체 일정 ${formatMin(spanTotalMin)} (머무는 시간 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)}${waitTotalMin > 0 ? ` + 대기 ${formatMin(waitTotalMin)}` : ''})` });
     }
     const reached = channelAnalysis.bep.byChannel.filter((b) => b.breakEvenN !== null);
     if (reached.length >= 2 && salePrice > 0) {
@@ -909,7 +975,7 @@ export default function BuilderPage() {
       });
     }
     return out;
-  }, [partyTotal, stops.length, vehicles.length, totalSeats, seatGap, salePrice, cost.costPerAdult, cost.zeroHeadcount, cost.partySharedTotal, channelAnalysis, channels, itinerary]);
+  }, [partyTotal, stops.length, vehicles.length, totalSeats, seatGap, salePrice, cost.costPerAdult, cost.zeroHeadcount, cost.partySharedTotal, channelAnalysis, channels, itinerary, noChannels, groupCostExact, partyTiered, spanTotalMin, longestDayMin, waitTotalMin]);
 
   // ──────────────── 핸들러 ────────────────
   // useCallback으로 안정 참조 고정 — StopCard React.memo와 함께 불필요 재렌더 차단.
@@ -942,7 +1008,7 @@ export default function BuilderPage() {
   };
   const removeStop = useCallback((i: number) => setStops((rs) => rs.filter((_, j) => j !== i)), []);
   const addStop = (t: StopType = 'sight', dayNumber = 1) =>
-    setStops((rs) => (rs.length >= MAX_STOPS ? rs : [...rs, emptyStop(t, dayNumber)]));
+    setStops((rs) => (rs.length >= MAX_STOPS ? rs : sortStopsByDay([...rs, emptyStop(t, dayNumber)])));
   const resetStops = () => {
     if (stops.length === 0) return;
     if (confirm(`일정 ${stops.length}개를 모두 비우시겠습니까?`)) setStops([]);
@@ -952,15 +1018,19 @@ export default function BuilderPage() {
     setStops((rs) => {
       if (from < 0 || from >= rs.length || to < 0 || to >= rs.length) return rs;
       const cp = [...rs];
+      const targetDay = cp[to].dayNumber ?? 1;
       const [removed] = cp.splice(from, 1);
-      cp.splice(to, 0, removed);
-      return cp;
+      // 다른 일자 카드 위에 놓으면 그 일자로 옮긴다(일자 순 정렬과 화면 그룹을 일치)
+      cp.splice(to, 0, { ...removed, dayNumber: targetDay });
+      return sortStopsByDay(cp);
     });
   };
   const moveStop = useCallback((i: number, dir: -1 | 1) =>
     setStops((rs) => {
       const j = i + dir;
       if (j < 0 || j >= rs.length) return rs;
+      // ←→ 이동은 같은 일자 안에서만 — 다른 일자로는 카드를 끌어서 옮긴다
+      if ((rs[i].dayNumber ?? 1) !== (rs[j].dayNumber ?? 1)) return rs;
       const cp = [...rs];
       [cp[i], cp[j]] = [cp[j], cp[i]];
       return cp;
@@ -1077,6 +1147,8 @@ export default function BuilderPage() {
       for (let i = 1; i < stops.length; i++) {
         const a = stops[i - 1];
         const b = stops[i];
+        // 일자가 바뀌는 구간(숙박)은 이동이 아니므로 실시간 교통 조회 대상에서 제외
+        if ((a.dayNumber ?? 1) !== (b.dayNumber ?? 1)) continue;
         if (
           typeof a.latitude === 'number' && typeof a.longitude === 'number' &&
           typeof b.latitude === 'number' && typeof b.longitude === 'number'
@@ -1476,6 +1548,12 @@ export default function BuilderPage() {
                   type="number"
                   value={nights}
                   onChange={(e) => setNights(Math.max(0, Math.min(365, Number(e.target.value) || 0)))}
+                  onBlur={(e) => {
+                    // 입력을 마친 뒤에만 일자 축소 — 타이핑 도중("12"를 치다 "1") 카드 일자가 뭉개지던 문제(재검증 R2)
+                    const n = Math.max(6, Math.min(365, Number(e.target.value) || 6));
+                    setNights(n);
+                    setStops((rs) => sortStopsByDay(rs.map((s) => ({ ...s, dayNumber: Math.min(Math.max(1, s.dayNumber ?? 1), n + 1) }))));
+                  }}
                   min={6}
                   max={365}
                   className="h-8 w-20 rounded border bg-white px-2 text-right text-sm font-bold tabular-nums"
@@ -1504,22 +1582,26 @@ export default function BuilderPage() {
             }
           />
           {(() => {
-            const otaBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'global-ota')?.breakEvenN ?? null;
-            const otaCh = channels.find((c) => c.code === 'global-ota');
-            const otaRatePct = otaCh ? ((otaCh.commission + otaCh.cardFee) * 100).toFixed(1).replace(/\.0$/, '') : '—';
+            // 켜진 모든 채널이 흑자가 되는 최소 인원 = 채널별 손익분기 중 최댓값(감사 F4 — OTA 코드 고정 제거)
+            const beps = channelAnalysis.bep.byChannel.map((b) => b.breakEvenN);
+            const allReach = beps.length > 0 && beps.every((n) => n !== null);
+            const safe = allReach ? Math.max(...(beps as number[])) : null;
+            const unreach = beps.filter((n) => n === null).length;
             return (
               <BigStat
                 label="안전 출발 인원"
-                value={otaBep !== null ? `${otaBep}명` : '—'}
-                tone={otaBep !== null && partyTotal >= otaBep ? 'emerald' : 'ink'}
+                value={safe !== null ? `${safe}명` : '—'}
+                tone={safe !== null && partyTotal >= safe ? 'emerald' : 'ink'}
                 secondary={
-                  otaBep !== null
-                    ? `글로벌 OTA(수수료 ${otaRatePct}%) 기준 ${otaBep}명부터 흑자${partyTotal > 0 ? (partyTotal >= otaBep ? ` · 현재 ${partyTotal}명 충족` : ` · 현재 ${partyTotal}명, ${otaBep - partyTotal}명 부족`) : ''}`
+                  noChannels
+                    ? '판매 채널을 1개 이상 켜 주세요'
                     : salePrice === 0
                       ? '판매가를 입력하시면 자동으로 계산됩니다'
-                      : 'OTA 채널이 꺼져 있거나, 수수료 차감 후 적자가 되는 가격입니다'
+                      : safe !== null
+                        ? `켜진 채널 ${beps.length}개 모두 흑자가 되는 인원${partyTotal > 0 ? (partyTotal >= safe ? ` · 현재 ${partyTotal}명 충족` : ` · 현재 ${partyTotal}명, ${safe - partyTotal}명 부족`) : ''}`
+                        : `${unreach}개 채널은 지금 판매가로는 인원과 관계없이 적자입니다`
                 }
-                tooltip={`글로벌 OTA로 판매할 때의 손익분기 인원입니다. OTA 수수료(현재 ${otaRatePct}%)가 가장 높은 경우, 이 인원을 넘기면 수수료가 더 낮은 채널에서도 흑자가 보장됩니다.`}
+                tooltip="켜진 모든 판매 채널에서 흑자가 되는 최소 인원(채널별 손익분기 인원 중 가장 큰 값)입니다. 이 인원 이상이면 어느 채널로 팔아도 손해가 나지 않습니다."
               />
             );
           })()}
@@ -1551,9 +1633,9 @@ export default function BuilderPage() {
           />
           <BigStat
             label="전체 일정 소요"
-            value={itinerary.totalMin > 0 ? formatMin(itinerary.totalMin) : '—'}
+            value={spanTotalMin > 0 ? formatMin(spanTotalMin) : '—'}
             tone="ink"
-            secondary={itinerary.totalMin > 0 ? `체류 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)}` : '일정 카드에 체류시간과 장소를 입력하시면 자동 계산됩니다'}
+            secondary={spanTotalMin > 0 ? `체류 ${formatMin(itinerary.totalStayMin)} + 이동 ${formatMin(itinerary.totalTravelMin)}${waitTotalMin > 0 ? ` + 대기 ${formatMin(waitTotalMin)}` : ''}${dayDurations.length > 1 ? ` · ${dayDurations.length}일 합계` : ''}` : '일정 카드에 체류시간과 장소를 입력하시면 자동 계산됩니다'}
             tooltip="체류시간 + 이동시간 합계. 이동시간은 좌표가 바뀌면 카카오 실시간 교통으로 자동 갱신되고, 조회가 안 되는 구간은 직선거리 기반 추정값을 씁니다."
           />
         </div>
@@ -1966,15 +2048,18 @@ export default function BuilderPage() {
                 // 일자별 누적 — 첫 도착, 마지막 출발, 이동시간 합, 체류시간 합
                 const firstIdx = dayStops[0]?.originalIdx ?? -1;
                 const lastIdx = dayStops[dayStops.length - 1]?.originalIdx ?? -1;
-                const firstArrive = firstIdx >= 0 ? scheduleTimes[firstIdx]?.arrive ?? null : null;
-                const lastDepart = lastIdx >= 0 ? scheduleTimes[lastIdx]?.depart ?? null : null;
+                const dayTimes = dayStops.map((x) => scheduleTimes[x.originalIdx]).filter(Boolean);
+                // 시간 역행(도착 고정) 상태에서도 상단 합계와 같은 값이 되도록 그날 최소 도착·최대 출발 사용
+                const firstArrive = firstIdx >= 0 && dayTimes.length > 0 ? Math.min(...dayTimes.map((t) => t.arrive)) : null;
+                const lastDepart = lastIdx >= 0 && dayTimes.length > 0 ? Math.max(...dayTimes.map((t) => t.depart)) : null;
                 const dayStayMin = dayStops.reduce((sum, x) => sum + (x.stop.stayMin || 0), 0);
                 const dayTravelMin = dayStops.reduce((sum, x, di) => {
                   if (di === 0) return sum; // 일자 첫 stop은 이동 없음
                   const m = itinerary.legs[x.originalIdx - 1]?.minutes;
                   return sum + (typeof m === 'number' ? m : 0);
                 }, 0);
-                const dayTotalMin = dayStayMin + dayTravelMin;
+                // 그날 실제 소요 = 마지막 출발 − 첫 도착(도착 고정 대기 포함) — 상단 전체 일정과 같은 기준
+                const dayTotalMin = firstArrive !== null && lastDepart !== null ? Math.max(0, lastDepart - firstArrive) : dayStayMin + dayTravelMin;
                 return (
                   <div key={`day-${day}`} className="mb-4 print-avoid-break">
                     {(totalDays > 1 || dayStops.length > 0) && totalDays > 1 && (
@@ -2216,7 +2301,34 @@ export default function BuilderPage() {
                     — 카드별 도착·체류·출발·이동·가격 요약 (시작 {startTime} 기준)
                   </span>
                 </div>
-                <div className="overflow-x-auto">
+                {/* 모바일(<sm): 표 대신 카드 목록 — 390px 폭에서 표 오른쪽(시각·이동·가격)이 잘리던 문제(2026-12 실측) */}
+                <ol className="space-y-2 sm:hidden">
+                  {stops.map((s, i) => {
+                    const meta = STOP_META[s.stopType];
+                    const time = scheduleTimes[i];
+                    const leg = i > 0 ? itinerary.legs[i - 1] : null;
+                    const price = !meta.hasPrice ? null : s.tiered ? s.adultPrice || 0 : s.unifiedPrice || 0;
+                    return (
+                      <li key={i} className="rounded-xl border p-3" style={{ borderColor: PAL.line }}>
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg font-black" style={{ color: meta.color }}>{circleNum(i + 1)}</span>
+                          <span className="rounded-full px-2 py-0.5 text-xs font-black" style={{ backgroundColor: meta.bg, color: meta.color }}>{meta.label}</span>
+                          <span className="min-w-0 flex-1 truncate text-sm font-bold" style={{ color: PAL.ink }}>{s.productName || '(이름 미입력)'}</span>
+                          {price !== null && <span className="text-sm font-bold tabular-nums" style={{ color: PAL.ink }}>{won(price)}</span>}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums" style={{ color: PAL.inkSoft }}>
+                          {time && <span><strong style={{ color: PAL.ink }}>{fmtTime(time.arrive)}</strong> 도착{s.stayMin > 0 && <> → {fmtTime(time.depart)} 출발</>}</span>}
+                          {s.stayMin > 0 && <span>체류 {s.stayMin}분</span>}
+                          {i === 0 ? <span>시작</span> : leg?.overnight ? <span style={{ color: PAL.sky }}>Day {s.dayNumber ?? 1} 시작</span> : leg && leg.minutes !== null ? <span>이동 {leg.km !== null ? `${leg.km.toFixed(1)}km · ` : ''}{formatMin(leg.minutes)}</span> : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                  <li className="rounded-xl p-3 text-sm font-bold tabular-nums" style={{ backgroundColor: PAL.bg, color: PAL.ink }}>
+                    합계 — 체류 {formatMin(itinerary.totalStayMin)} · 이동 {formatMin(itinerary.totalTravelMin)} · 1인 개별 {won(cost.byTier.adult?.perPersonItems ?? 0)}
+                  </li>
+                </ol>
+                <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b-2 text-left text-xs font-black tracking-wide" style={{ borderColor: PAL.rose, color: PAL.inkSoft }}>
@@ -2275,12 +2387,14 @@ export default function BuilderPage() {
                             <td className="py-2 pr-2 text-right text-xs tabular-nums font-semibold" style={{ color: PAL.mute }}>
                               {i === 0
                                 ? <span style={{ color: PAL.amber }}>🏁 시작</span>
+                                : leg?.overnight
+                                  ? <span style={{ color: PAL.sky }}>Day {s.dayNumber ?? 1} 시작 (숙박 후)</span>
                                 : leg && leg.km !== null && leg.minutes !== null
                                   ? <>
                                       {leg.km.toFixed(1)}km · {formatMin(leg.minutes)}
                                       {typeof s.travelFromPrevMin === 'number' && (
-                                        <span className="ml-1 inline-block rounded px-1 py-0.5 text-[10px] font-black" style={{ backgroundColor: PAL.violetPale, color: PAL.violet }} title="사용자 직접 입력 (또는 카카오 모빌리티 갱신)">
-                                          ✏ 수동
+                                        <span className="ml-1 inline-block rounded px-1 py-0.5 text-[10px] font-black" style={{ backgroundColor: PAL.violetPale, color: PAL.violet }} title="직접 입력하셨거나 실시간 교통으로 갱신된 값입니다(비우면 거리 기준 예상값으로 돌아갑니다)">
+                                          확정값
                                         </span>
                                       )}
                                     </>
@@ -2318,7 +2432,7 @@ export default function BuilderPage() {
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold tabular-nums" style={{ color: PAL.inkSoft }}>
                   <span>📍 좌표 입력 카드 {stops.filter((s) => typeof s.latitude === 'number' && typeof s.longitude === 'number').length}/{stops.length}건</span>
                   <span>💰 유료 카드 {stops.filter((s) => STOP_META[s.stopType].hasPrice).length}건</span>
-                  <span>⏱ 총 소요 <strong style={{ color: PAL.rose }}>{formatMin(itinerary.totalMin)}</strong> (체류시간 <strong style={{ color: PAL.teal }}>{formatMin(itinerary.totalStayMin)}</strong> + 이동시간 <strong style={{ color: PAL.violet }}>{formatMin(itinerary.totalTravelMin)}</strong>)</span>
+                  <span>⏱ 총 소요 <strong style={{ color: PAL.rose }}>{formatMin(spanTotalMin)}</strong> (체류시간 <strong style={{ color: PAL.teal }}>{formatMin(itinerary.totalStayMin)}</strong> + 이동시간 <strong style={{ color: PAL.violet }}>{formatMin(itinerary.totalTravelMin)}</strong>{waitTotalMin > 0 && <> + 대기 <strong>{formatMin(waitTotalMin)}</strong></>})</span>
                 </div>
               </div>
               </>
@@ -2412,17 +2526,22 @@ export default function BuilderPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              {/* 켜진 채널 0개 — 기본 채널로 대체하지 않고 안내만(감사 F10) */}
+              {noChannels ? (
+                <Empty>켜진 판매 채널이 없습니다. 위 ‘판매 채널’에서 1개 이상 체크해 주시면 손익 결과를 계산해 드립니다.</Empty>
+              ) : (
+              <>
               {/* 산식 안내 — 사용자가 셀 수치를 직접 검증 가능하도록 산출 과정 명시 */}
               {salePrice > 0 && cost.costPerAdult > 0 && (
                 <div className="mb-5 space-y-3">
                   <VerdictSummary
                     salePrice={salePrice}
-                    costPerAdult={cost.costPerAdult}
-                    perPersonItems={cost.byTier.adult?.perPersonItems ?? 0}
-                    partySharedTotal={cost.partySharedTotal}
+                    groupCost={groupCostExact}
+                    avgCost={avgCostExact}
                     partyTotal={partyTotal}
                     channels={channels.filter((c) => c.enabled)}
                     bepByChannel={channelAnalysis.bep.byChannel}
+                    tiered={partyTiered}
                   />
                   <div className="flex items-center gap-1 pt-1 text-sm font-bold" style={{ color: PAL.ink }}>
                     채널별 흑자 시작 인원
@@ -2431,7 +2550,9 @@ export default function BuilderPage() {
                   <div className="grid gap-2 sm:grid-cols-3">
                     {channelAnalysis.bep.byChannel.map((b) => {
                       const ch = channels.find((c) => c.code === b.channelCode);
-                      const reachable = b.breakEvenN !== null && b.breakEvenN <= partyTotal;
+                      // 현재 인원 판정 = 이 채널의 실제 예상 이익(정밀 그룹 원가) 부호 — 결론 카드와 같은 기준(재검증 F2 잔여)
+                      const nowProfit = ch && partyTotal > 0 ? salePrice * (1 - ch.commission - ch.cardFee) * partyTotal - groupCostExact : null;
+                      const reachable = nowProfit !== null && nowProfit >= -0.5;
                       return (
                         <div
                           key={b.channelCode}
@@ -2455,12 +2576,14 @@ export default function BuilderPage() {
                               className="text-base font-bold"
                               style={{ color: b.breakEvenN !== null ? PAL.inkSoft : PAL.red }}
                             >
-                              {b.breakEvenN !== null ? '명부터 흑자' : '이 가격으로는 흑자 불가'}
+                              {b.breakEvenN !== null ? '명부터 흑자' : '이 가격으로는 흑자 불가'}{partyTiered && <span className="ml-1 text-xs font-medium" style={{ color: PAL.mute }}>(성인 요금 기준)</span>}
                             </span>
                           </div>
-                          {b.breakEvenN !== null && partyTotal > 0 && (
-                            <div className="mt-2 text-sm font-bold" style={{ color: reachable ? PAL.emerald : PAL.amber }}>
-                              {reachable ? `✓ 현재 ${partyTotal}명 — 흑자` : `현재 ${partyTotal}명 — ${b.breakEvenN - partyTotal}명 더 필요`}
+                          {nowProfit !== null && (
+                            <div className="mt-2 text-sm font-bold tabular-nums" style={{ color: reachable ? PAL.emerald : PAL.amber }}>
+                              {reachable
+                                ? `✓ 현재 ${partyTotal}명 — 흑자 (예상 ${won(nowProfit)})`
+                                : `현재 ${partyTotal}명 — 손해 (예상 ${won(nowProfit)})${b.breakEvenN !== null && b.breakEvenN > partyTotal ? ` · ${b.breakEvenN - partyTotal}명 더 필요` : ''}`}
                             </div>
                           )}
                         </div>
@@ -2470,7 +2593,7 @@ export default function BuilderPage() {
                 </div>
               )}
               <p className="mb-2 rounded-xl px-4 py-3 text-sm leading-relaxed" style={{ backgroundColor: PAL.bg, color: PAL.inkSoft }}>
-                <strong style={{ color: PAL.ink }}>표 읽는 법</strong> — 왼쪽 인원으로 각 채널에서 팔았을 때 <strong style={{ color: PAL.emerald }}>초록은 남는 돈</strong>, <strong style={{ color: PAL.red }}>빨강은 손해</strong>입니다. 칸 아래 작은 숫자는 1명당 남는 돈이고, <strong>🎯</strong> 줄이 손해를 벗어나는 인원입니다.
+                <strong style={{ color: PAL.ink }}>표 읽는 법</strong> — 왼쪽 인원으로 각 채널에서 팔았을 때 <strong style={{ color: PAL.emerald }}>초록은 남는 돈</strong>, <strong style={{ color: PAL.red }}>빨강은 손해</strong>입니다. 칸 아래 작은 숫자는 1명당 남는 돈이고, <strong>🎯</strong> 줄이 손해를 벗어나는 인원입니다.{partyTiered && ' 구분 인원 모드에서도 이 표와 손익분기 인원은 전원 성인 요금 기준(보수적)으로 계산합니다. 현재 인원의 실제 이익은 위 결론 카드를 확인해 주세요.'}
               </p>
               <details className="mb-3 rounded-xl border px-4 py-2" style={{ borderColor: PAL.line }}>
                 <summary className="cursor-pointer py-1 text-xs font-bold" style={{ color: PAL.violet }}>
@@ -2541,14 +2664,14 @@ export default function BuilderPage() {
                         {row.cells.map((cell) => {
                           const ch = channels.find((c) => c.code === cell.channelCode);
                           const isFirstProfit =
-                            cell.profitRate >= 0 && firstProfitablePaxByChannel.get(cell.channelCode) === row.pax;
+                            cell.profitable && firstProfitablePaxByChannel.get(cell.channelCode) === row.pax;
                           // 1인 순수익(₩) = 채널 수령가 − 1인 원가 (반올림 전 정밀값 — 총액 오차 증폭 방지)
                           const profitPerHead = ch
                             ? salePrice * (1 - ch.commission - ch.cardFee) - row.costPerAdultExact
                             : 0;
                           // N명 채널 총 수익 = 1인 순수익 × 인원
                           const channelTotal = profitPerHead * row.pax;
-                          const positive = cell.profitRate >= 0;
+                          const positive = cell.profitable;
                           return (
                             <div
                               key={cell.channelCode}
@@ -2622,7 +2745,7 @@ export default function BuilderPage() {
                         <td className="py-2.5 pr-3 text-sm font-semibold tabular-nums" style={{ color: PAL.inkSoft }}>{won(row.costPerAdult)}</td>
                         {row.cells.map((cell) => {
                           const isFirstProfit =
-                            cell.profitRate >= 0 && firstProfitablePaxByChannel.get(cell.channelCode) === row.pax;
+                            cell.profitable && firstProfitablePaxByChannel.get(cell.channelCode) === row.pax;
                           const ch = channels.find((c) => c.code === cell.channelCode);
                           // 1인 순수익 = 채널 수령가 − 1인 원가 (반올림 전 정밀값 — 총액 오차 증폭 방지)
                           const profitPerHead = ch
@@ -2630,7 +2753,7 @@ export default function BuilderPage() {
                             : 0;
                           // N명 채널 총 수익 = 1인 순수익 × 인원
                           const channelTotal = profitPerHead * row.pax;
-                          const positive = cell.profitRate >= 0;
+                          const positive = cell.profitable;
                           return (
                             <td
                               key={cell.channelCode}
@@ -2701,15 +2824,18 @@ export default function BuilderPage() {
                       const otaCh = channels.find((c) => c.code === 'global-ota' && c.enabled);
                       if (!otaCh) return null;
                       const otaRate = otaCh.commission + otaCh.cardFee;
-                      const otaNet = Math.round(salePrice * (1 - otaRate));
+                      const otaNetExact = salePrice * (1 - otaRate);
+                      const otaNet = Math.round(otaNetExact);
                       const otaMargin = otaNet - cost.costPerAdult;
+                      const otaIsMax = !worstChannel || worstChannel.commission + worstChannel.cardFee <= otaRate;
                       const otaBepN = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'global-ota')?.breakEvenN ?? null;
                       const otaReachable = otaBepN !== null && partyTotal > 0 && partyTotal >= otaBepN;
-                      const otaTotal = partyTotal > 0 ? partyTotal * otaMargin : null;
+                      // 현재 인원 총이익 = 수령액 × 인원 − 정밀 그룹 원가(수익표·결론 카드와 같은 기준)
+                      const otaTotal = partyTotal > 0 ? Math.round(otaNetExact * partyTotal - groupCostExact) : null;
                       return (
                         <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: 'rgba(183, 53, 100, 0.07)', border: `1px solid rgba(183, 53, 100,0.18)` }}>
                           <div className="mb-1.5 text-xs font-black tracking-wide" style={{ color: PAL.rose }}>
-                            🌐 글로벌 OTA 등록 판매 기준 — 정밀 분석 (가장 보수적 · 수수료 {(otaRate * 100).toFixed(1)}%)
+                            🌐 글로벌 OTA 등록 판매 기준 — 정밀 분석 ({otaIsMax ? '가장 보수적 · ' : ''}수수료 {(otaRate * 100).toFixed(1).replace(/\.0$/, '')}%)
                           </div>
                           <ul className="space-y-1.5 text-xs leading-relaxed" style={{ color: PAL.ink }}>
                             <li>
@@ -2737,7 +2863,7 @@ export default function BuilderPage() {
                             {otaTotal !== null && otaReachable && (
                               <li>
                                 ④ <strong>현재 인원 예상 총이익</strong> — {partyTotal}명 출발 확정 시{' '}
-                                <strong style={{ color: PAL.emerald }}>{won(otaTotal)}</strong> (1인 {won(otaMargin)} × {partyTotal}명)
+                                <strong style={{ color: PAL.emerald }}>{won(otaTotal)}</strong> (그룹 원가 기준 · {partyTotal}명)
                               </li>
                             )}
                           </ul>
@@ -2766,18 +2892,18 @@ export default function BuilderPage() {
                         <div className="mb-1.5 text-xs font-bold" style={{ color: PAL.inkSoft }}>
                           💵 채널별 최소 판매가
                           <span className="ml-1 text-[10px] font-normal" style={{ color: PAL.mute }}>
-                            (현재 {partyTotal || '입력'}명 기준 1인 원가 회수)
+                            {partyTotal > 0 ? `(현재 ${partyTotal}명 · 평균 1인 원가 ${won(avgCostExact ?? 0)} 회수)` : '(인원을 입력하시면 계산됩니다)'}
                           </span>
                         </div>
                         <ul className="space-y-1 text-sm tabular-nums">
                           {channels.filter((c) => c.enabled).map((c) => {
-                            const denom = 1 - c.commission - c.cardFee;
-                            const minSale = denom > 0 && cost.costPerAdult > 0 ? Math.ceil(cost.costPerAdult / denom) : null;
+                            const rate = c.commission + c.cardFee;
+                            const minSale = minSaleFor(rate);
                             return (
                               <li key={c.code} className="flex items-baseline justify-between border-b pb-1" style={{ borderColor: '#EFECFF' }}>
                                 <span className="text-xs font-semibold" style={{ color: PAL.mute }}>{c.name}</span>
-                                <span className="font-black" style={{ color: minSale !== null ? PAL.ink : PAL.mute }}>
-                                  {minSale !== null ? `${won(minSale)} 이상` : '—'}
+                                <span className="font-black" style={{ color: minSale !== null ? PAL.ink : rate >= 1 ? PAL.red : PAL.mute }}>
+                                  {minSale !== null ? `${won(minSale)} 이상` : rate >= 1 ? '판매 불가(수수료 100% 이상)' : '—'}
                                 </span>
                               </li>
                             );
@@ -2817,9 +2943,7 @@ export default function BuilderPage() {
                       </div>
                       {(() => {
                         const otaBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'global-ota')?.breakEvenN ?? null;
-                        const selfOffBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'self-offline')?.breakEvenN ?? null;
-                        const selfOnBep = channelAnalysis.bep.byChannel.find((b) => b.channelCode === 'self-online')?.breakEvenN ?? null;
-                        if (otaBep === null && selfOffBep === null && selfOnBep === null) {
+                        if (channelAnalysis.bep.byChannel.every((b) => b.breakEvenN === null)) {
                           return (
                             <p className="text-sm font-bold" style={{ color: PAL.rose }}>
                               ⚠ 현재 판매가 {won(salePrice)} 기준 전 채널 수익 발생 불가 — 판매가 인상 또는 1인 원가 절감 필요
@@ -2828,37 +2952,47 @@ export default function BuilderPage() {
                         }
                         return (
                           <>
-                          <p className="text-sm leading-relaxed" style={{ color: PAL.ink }}>
-                            본 패키지 <strong style={{ color: PAL.rose }}>『{packageName || '(상품명 미입력)'}』</strong>은
-                            판매가 <strong style={{ color: PAL.violet }}>{won(salePrice)}</strong> 기준 —
-                            {selfOffBep !== null && (
-                              <> 자체 모객(오프라인) 채널만 활용 시 <strong style={{ color: PAL.emerald }}>{selfOffBep}명 이상</strong>,</>
-                            )}
-                            {selfOnBep !== null && (
-                              <> 자체 온라인 포함 시 <strong style={{ color: PAL.emerald }}>{selfOnBep}명 이상</strong>,</>
-                            )}
-                            {otaBep !== null ? (
-                              <> 글로벌 OTA 등록 판매까지 포함 시 <strong style={{ color: PAL.rose }}>{otaBep}명 이상</strong> 탑승 시 수익 발생.</>
-                            ) : (
-                              <> 글로벌 OTA는 현재 판매가로는 수수료를 빼면 적자라 흑자 인원이 없습니다 — OTA로도 팔려면 판매가를 올려야 합니다.</>
-                            )}
-                            {' '}
-                            <strong style={{ color: PAL.ink }}>
-                              따라서 본 상품은 최소 판매가 {(() => {
-                                // 켜진 채널 중 수수료(판매+카드)가 가장 높은 채널 기준으로 원가 회수 가격 산출
-                                const maxRate = Math.max(0, ...channels.filter((c) => c.enabled).map((c) => c.commission + c.cardFee));
-                                if (cost.costPerAdult > 0 && maxRate < 1) return won(Math.ceil(cost.costPerAdult / (1 - maxRate)));
-                                return won(salePrice);
-                              })()} 이상으로 판매하고, 최소 탑승 인원 {(() => {
-                                const ns = channelAnalysis.bep.byChannel.map((b) => b.breakEvenN).filter((n): n is number => n !== null);
-                                return ns.length > 0 ? Math.max(...ns) : '—';
-                              })()}명 이상으로 출발을 확정해야 흑자가 가능한 모든 채널에서 수익이 보장됩니다.
-                            </strong>
-                          </p>
+                          {(() => {
+                            // 둘 중 하나 조건 — ① 현재 판매가 유지 시 필요 인원 ② 현재 인원으로 출발 시 필요 판매가.
+                            // (2026-12 수정: 두 값을 동시에 요구해 가격을 과도하게 올리게 만들던 문장 정정)
+                            const reached = channelAnalysis.bep.byChannel.filter((b) => b.breakEvenN !== null);
+                            const safePax = reached.length > 0 ? Math.max(...reached.map((b) => b.breakEvenN as number)) : null;
+                            const worstCh = worstChannel;
+                            const worstRate = worstCh ? worstCh.commission + worstCh.cardFee : 0;
+                            const avgCost = avgCostExact ?? 0;
+                            const minSaleNow = minSaleFor(worstRate);
+                            const name = (code: string) => channels.find((c) => c.code === code)?.name ?? code;
+                            return (
+                              <div className="space-y-2 text-sm leading-relaxed" style={{ color: PAL.ink }}>
+                                <p>
+                                  <strong style={{ color: PAL.rose }}>『{packageName || '(상품명 미입력)'}』</strong> — 판매가 <strong style={{ color: PAL.violet }}>{won(salePrice)}</strong> 기준 흑자 시작 인원:{' '}
+                                  {channelAnalysis.bep.byChannel.map((b, k) => (
+                                    <span key={b.channelCode}>
+                                      {k > 0 && ' · '}
+                                      {name(b.channelCode)} <strong style={{ color: b.breakEvenN !== null ? PAL.emerald : PAL.red }}>{b.breakEvenN !== null ? `${b.breakEvenN}명` : '흑자 불가'}</strong>
+                                    </span>
+                                  ))}
+                                </p>
+                                <p className="font-semibold">흑자가 가능한 모든 채널에서 수익을 내시려면 아래 <u>둘 중 하나</u>를 충족하시면 됩니다.</p>
+                                <ul className="space-y-1 pl-1">
+                                  {safePax !== null && (
+                                    <li>① 판매가 <strong>{won(salePrice)}</strong>을 유지하시면 → <strong style={{ color: PAL.emerald }}>{safePax}명 이상</strong> 모객{partyTotal > 0 && (partyTotal >= safePax ? <span style={{ color: PAL.emerald }}> (현재 {partyTotal}명 — 충족)</span> : <span style={{ color: PAL.amber }}> (현재 {partyTotal}명 — {safePax - partyTotal}명 더 필요)</span>)}</li>
+                                  )}
+                                  {minSaleNow !== null && worstCh && (
+                                    <li>② 현재 <strong>{partyTotal}명</strong>으로 출발하시려면 → 판매가 <strong style={{ color: PAL.violet }}>{won(minSaleNow)} 이상</strong> <span style={{ color: PAL.mute }}>(수수료가 가장 높은 {worstCh.name} 기준 · 평균 1인 원가 {won(avgCost)})</span></li>
+                                  )}
+                                </ul>
+                                {reached.length < channelAnalysis.bep.byChannel.length && (
+                                  <p style={{ color: PAL.red }}>※ 흑자가 불가능한 채널은 판매가를 올리거나 원가를 줄여야 수익이 납니다.</p>
+                                )}
+                              </div>
+                            );
+                          })()}
                           {otaBep !== null && (() => {
                             const otaCh2 = channels.find((c) => c.code === 'global-ota');
                             const otaRate2 = otaCh2 ? otaCh2.commission + otaCh2.cardFee : 0.3;
-                            const otaMinSale2 = cost.costPerAdult > 0 && otaRate2 < 1 ? Math.ceil(cost.costPerAdult / (1 - otaRate2)) : null;
+                            const otaMinSale2 = minSaleFor(otaRate2);
+                            const otaIsMax2 = !worstChannel || worstChannel.commission + worstChannel.cardFee <= otaRate2;
                             const otaTargetSale2 = otaMinSale2 ? Math.ceil((otaMinSale2 * 1.2) / 1000) * 1000 : null;
                             if (otaMinSale2 === null || otaTargetSale2 === null) return null;
                             return (
@@ -2867,11 +3001,11 @@ export default function BuilderPage() {
                                 {channels.filter((c) => c.enabled).every((c) => c.commission + c.cardFee <= otaRate2)
                                   ? '켜진 채널 중 가장 보수적이므로, OTA 기준으로 판매가·인원을 설계하면 전 채널에서 흑자가 보장됩니다.'
                                   : '수수료가 더 높은 채널이 따로 있으니, 그 채널 기준도 함께 확인하세요.'}{' '}
-                                1인 원가 {won(cost.costPerAdult)}를 OTA 수수료 차감 후 회수하려면 <strong>최소 판매가 {won(otaMinSale2)}</strong>가 필요하고, 출발 취소·환불·환율·현장 변동비 여유까지 고려하면 <strong style={{ color: PAL.violet }}>{won(otaTargetSale2)} 내외</strong> 책정을 권장합니다.{' '}
+                                현재 {partyTotal}명 기준 평균 1인 원가 {won(avgCostExact ?? 0)}을 OTA 수수료를 뺀 뒤에도 회수하려면 <strong>판매가 {won(otaMinSale2)} 이상</strong>이 필요합니다. 출발 취소·환불·환율·현장 변동비에 대비해 20% 여유를 두시면 <strong style={{ color: PAL.violet }}>{won(otaTargetSale2)} 내외</strong>(최소가 × 1.2, 천 원 올림)를 권장합니다.{' '}
                                 출발 확정 인원은 OTA 손익분기 <strong style={{ color: PAL.rose }}>{otaBep}명</strong>을 안전 기준선으로 삼아,{' '}
                                 {partyTotal >= otaBep
-                                  ? <>현재 <strong style={{ color: PAL.emerald }}>{partyTotal}명</strong>은 이미 이 기준을 충족하여 OTA를 포함한 전 채널에서 즉시 흑자 출발이 가능합니다.</>
-                                  : <>현재 {partyTotal}명에서 <strong style={{ color: PAL.rose }}>{otaBep - partyTotal}명</strong> 추가 모객하면 OTA를 포함한 모든 채널에서 흑자 출발이 확정됩니다.</>}
+                                  ? <>현재 <strong style={{ color: PAL.emerald }}>{partyTotal}명</strong>은 OTA 기준을 충족합니다{otaIsMax2 ? <> — OTA를 포함한 켜진 모든 채널에서 흑자 출발이 가능합니다.</> : <>. 다만 수수료가 더 높은 {worstChannel?.name} 채널은 따로 확인이 필요합니다.</>}</>
+                                  : <>현재 {partyTotal}명에서 <strong style={{ color: PAL.rose }}>{otaBep - partyTotal}명</strong> 추가 모객하시면 OTA 기준 흑자가 됩니다{otaIsMax2 ? ' (켜진 모든 채널 흑자).' : '.'}</>}
                               </p>
                             );
                           })()}
@@ -2881,6 +3015,8 @@ export default function BuilderPage() {
                     </div>
                   </div>
                 </div>
+              )}
+              </>
               )}
             </CardContent>
           </Card>
@@ -2906,10 +3042,10 @@ export default function BuilderPage() {
             <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <SummaryBox label="⏱ 총 체류시간" value={formatMin(itinerary.totalStayMin)} tone="teal" />
               <SummaryBox label="총 이동" value={formatMin(itinerary.totalTravelMin)} tone="violet" />
-              <SummaryBox label="전체" value={formatMin(itinerary.totalMin)} tone="rose" />
+              <SummaryBox label={waitTotalMin > 0 ? `전체 (대기 ${formatMin(waitTotalMin)} 포함)` : '전체'} value={formatMin(spanTotalMin)} tone="rose" />
               <SummaryBox
-                label="이동 구간"
-                value={`${itinerary.legs.filter((l) => l.km !== null).length}/${itinerary.legs.length}`}
+                label="거리 계산된 이동 구간"
+                value={`${itinerary.legs.filter((l) => l.km !== null).length}/${itinerary.legs.filter((l) => !l.overnight).length}`}
                 tone="emerald"
               />
             </CardContent>
@@ -3091,7 +3227,7 @@ const StopCard = memo(function StopCard({
   idx: number;
   total: number;
   stop: StopRow;
-  schedule: { arrive: number; depart: number; fixed?: boolean } | null;
+  schedule: { arrive: number; depart: number; fixed?: boolean; early?: number | null } | null;
   onPatch: (idx: number, p: Partial<StopRow>) => void;
   onMove: (idx: number, dir: -1 | 1) => void;
   onRemove: (idx: number) => void;
@@ -3153,6 +3289,11 @@ const StopCard = memo(function StopCard({
               </>
             )}
           </div>
+          {schedule.early != null && (
+            <div className="rounded-md px-2 py-1 text-center text-xs font-bold" style={{ backgroundColor: PAL.amberPale, color: PAL.amber }} role="alert">
+              ⚠ 앞 일정 기준 도착 가능 시각은 {fmtTime(schedule.early)}입니다 — 고정한 도착 시각보다 늦어 일정이 맞지 않습니다
+            </div>
+          )}
           {/* 도착시각 고정 — 값이 있으면 누적 계산을 무시하고 이 시각으로 도착을 못박는다 (공연 시작·식당 예약 등). 이후 카드는 이 시각(+체류)부터 누적 재시작. */}
           <div className="flex items-center justify-center gap-1 text-[11px]">
             {stop.arriveFixed ? (
@@ -3378,11 +3519,13 @@ function PercentInput({
   step?: number;
   ariaLabel?: string;
 }) {
-  const [draft, setDraft] = useState(String(Math.round(value * 1000) / 10));
+  // 표시는 소수 둘째 자리까지(4.55% 등) — 계산값과 화면 값이 갈리지 않게(감사 F18)
+  const show = (v: number) => String(Math.round(v * 10000) / 100);
+  const [draft, setDraft] = useState(show(value));
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
-    if (!focused) setDraft(String(Math.round(value * 1000) / 10));
+    if (!focused) setDraft(show(value));
   }, [value, focused]);
 
   return (
@@ -3400,14 +3543,16 @@ function PercentInput({
           setDraft('0');
           onChange(0);
         } else {
-          setDraft(String(n));
-          onChange(n / 100);
+          // 0~100% 범위로 제한(오타 300 등 방지 — 감사 F15)
+          const c = Math.min(100, Math.max(0, n));
+          setDraft(String(c));
+          onChange(c / 100);
         }
       }}
       onChange={(e) => {
         setDraft(e.target.value);
         const n = Number(e.target.value);
-        if (!Number.isNaN(n) && e.target.value !== '') onChange(n / 100);
+        if (!Number.isNaN(n) && e.target.value !== '') onChange(Math.min(100, Math.max(0, n)) / 100);
       }}
       className="h-10 w-full rounded-lg border bg-white px-2.5 text-right text-sm tabular-nums focus:outline-none focus:ring-2"
       style={{ borderColor: PAL.line }}
@@ -3534,17 +3679,17 @@ const STOP_ICON: Record<StopType, LucideIcon> = {
 // 한눈에 보는 결론 — 결과값을 "판정 1줄 + 핵심 수치 3개 + 쉬운 설명"으로 요약 (보고문 상단)
 function VerdictSummary({
   salePrice,
-  costPerAdult,
-  perPersonItems,
-  partySharedTotal,
+  groupCost,
+  avgCost,
   partyTotal,
   channels,
   bepByChannel,
+  tiered = false,
 }: {
   salePrice: number;
-  costPerAdult: number;
-  perPersonItems: number;
-  partySharedTotal: number;
+  tiered?: boolean;
+  groupCost: number;
+  avgCost: number | null;
   partyTotal: number;
   channels: ChannelState[];
   bepByChannel: { channelCode: string; breakEvenN: number | null }[];
@@ -3559,31 +3704,36 @@ function VerdictSummary({
   // 현재 인원 기준 채널별 예상 이익 = 수령액 × 인원 − (1인 개별 원가 × 인원 + 공통비) — 반올림 전 정밀값(수익표와 동일 기준)
   const profits = channels.map((c) => ({
     name: c.name,
-    v: salePrice * (1 - c.commission - c.cardFee) * partyTotal - (perPersonItems * partyTotal + partySharedTotal),
+    v: salePrice * (1 - c.commission - c.cardFee) * partyTotal - groupCost,
   }));
   const best = profits.reduce((a, b) => (b.v > a.v ? b : a), profits[0] ?? { name: '', v: 0 });
   const worst = profits.reduce((a, b) => (b.v < a.v ? b : a), profits[0] ?? { name: '', v: 0 });
 
   type Tone = { label: string; color: string; bg: string; text: string };
   let tone: Tone;
+  // 현재 인원 판정은 '실제 예상 이익의 부호'로 한다(구분 인원 모드에서 숫자는 흑자인데 판정은 적자로 나오던 모순 — 재검증 F2).
+  // 손익분기 인원(성인 기준 가정)은 '몇 명 더' 안내에만 쓴다. 0.5원 미만은 0으로 본다.
+  const positive = profits.filter((p) => p.v >= -0.5).length;
+  const adultNote = tiered ? '(성인 요금 기준) ' : '';
   if (channels.length === 0) {
     tone = { label: '채널 설정 필요', color: PAL.violet, bg: PAL.violetPale, text: '켜진 판매 채널이 없습니다. 위 ‘판매 채널’에서 1개 이상 체크해 주시면 흑자 여부를 판정해 드립니다.' };
-  } else if (minPax === null) {
-    tone = { label: '적자 구조', color: PAL.red, bg: PAL.redPale, text: `어느 채널로 팔아도 수수료를 빼면 1인 원가 ${won(costPerAdult)}를 회수하지 못합니다. 판매가를 올리거나 원가를 줄여야 합니다.` };
   } else if (partyTotal === 0) {
-    tone = { label: '인원 입력 필요', color: PAL.violet, bg: PAL.violetPale, text: `최소 ${minPax}명부터 흑자가 시작됩니다. 인원을 입력하면 지금 출발해도 되는지 판정합니다.` };
-  } else if (safePax !== null && partyTotal >= safePax && unreachable === 0) {
-    tone = { label: '전 채널 흑자', color: PAL.emerald, bg: PAL.emeraldPale, text: `현재 ${partyTotal}명이면 켜진 모든 채널에서 흑자입니다. 지금 조건으로 출발을 확정해도 됩니다.` };
-  } else if (partyTotal >= minPax) {
-    tone = { label: '일부 채널만 흑자', color: PAL.amber, bg: PAL.amberPale, text: unreachable > 0 && (safePax === null || partyTotal >= safePax)
-      ? `현재 ${partyTotal}명으로 흑자가 가능한 채널은 모두 흑자입니다. 다만 ${unreachable}개 채널은 지금 판매가로는 인원과 무관하게 적자입니다.`
-      : unreachable > 0
-        ? `현재 ${partyTotal}명은 수수료가 낮은 채널에서만 흑자입니다. ${safePax! - partyTotal}명을 더 모으시면 흑자가 가능한 채널은 모두 흑자가 되지만, ${unreachable}개 채널은 지금 가격으로는 인원과 관계없이 적자입니다.`
-        : `현재 ${partyTotal}명은 수수료가 낮은 채널에서만 흑자입니다. ${safePax! - partyTotal}명을 더 모으시면 모든 채널에서 흑자입니다.` };
+    tone = minPax === null
+      ? { label: '적자 구조', color: PAL.red, bg: PAL.redPale, text: `어느 채널로 팔아도 수수료를 빼면 1인 개별비조차 회수하지 못합니다. 판매가를 올리시거나 원가를 줄여 주세요.` }
+      : { label: '인원 입력 필요', color: PAL.violet, bg: PAL.violetPale, text: `${adultNote}최소 ${minPax}명부터 흑자가 시작됩니다. 인원을 입력하시면 지금 출발해도 되는지 판정해 드립니다.` };
+  } else if (positive === channels.length) {
+    tone = { label: '전 채널 흑자', color: PAL.emerald, bg: PAL.emeraldPale, text: `현재 ${partyTotal}명이면 켜진 모든 채널에서 흑자입니다. 지금 조건으로 출발을 확정하셔도 됩니다.` };
+  } else if (positive > 0) {
+    const more = safePax !== null && unreachable === 0 && partyTotal < safePax ? ` ${adultNote}${safePax - partyTotal}명을 더 모으시면 모든 채널에서 흑자입니다.` : '';
+    const never = unreachable > 0 ? ` ${unreachable}개 채널은 ${tiered ? '성인 요금 기준으로는 ' : '지금 판매가로는 '}인원과 관계없이 적자입니다.` : '';
+    tone = { label: '일부 채널만 흑자', color: PAL.amber, bg: PAL.amberPale, text: `현재 ${partyTotal}명은 ${channels.length}개 채널 중 ${positive}개에서 흑자입니다.${more}${never}` };
+  } else if (minPax === null) {
+    tone = { label: '적자 구조', color: PAL.red, bg: PAL.redPale, text: `어느 채널로 팔아도 수수료를 빼면 1인 원가를 회수하지 못합니다. 판매가를 올리시거나 원가를 줄여 주세요.` };
   } else {
-    tone = { label: '현재 인원 적자', color: PAL.red, bg: PAL.redPale, text: `현재 ${partyTotal}명으로는 모든 채널이 적자입니다. 최소 ${minPax - partyTotal}명을 더 모아야 흑자가 시작됩니다.` };
+    tone = { label: '현재 인원 적자', color: PAL.red, bg: PAL.redPale, text: `현재 ${partyTotal}명으로는 모든 채널이 적자입니다. ${adultNote}최소 ${Math.max(1, minPax - partyTotal)}명을 더 모으셔야 흑자가 시작됩니다.` };
   }
-  const marginPerHead = salePrice - costPerAdult;
+  // 1인당 남는 금액 = 판매가 − 평균 1인 원가(인원 0이면 공통비를 나눌 수 없어 표시하지 않음 — 감사 F6)
+  const marginPerHead = avgCost !== null ? salePrice - avgCost : null;
 
   return (
     <section className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: tone.color, backgroundColor: PAL.surface }} aria-label="한눈에 보는 결론">
@@ -3597,8 +3747,8 @@ function VerdictSummary({
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
         <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>
           <div className="text-xs font-bold" style={{ color: PAL.mute }}>1인당 남는 금액 (수수료 전)</div>
-          <div className="mt-1 text-xl font-black tabular-nums" style={{ color: marginPerHead >= 0 ? PAL.emerald : PAL.red }}>{won(marginPerHead)}</div>
-          <div className="mt-0.5 text-xs tabular-nums" style={{ color: PAL.inkSoft }}>판매가 {won(salePrice)} − 원가 {won(costPerAdult)}</div>
+          <div className="mt-1 text-xl font-black tabular-nums" style={{ color: marginPerHead === null ? PAL.mute : marginPerHead >= 0 ? PAL.emerald : PAL.red }}>{marginPerHead === null ? '—' : won(marginPerHead)}</div>
+          <div className="mt-0.5 text-xs tabular-nums" style={{ color: PAL.inkSoft }}>{avgCost === null ? '인원을 입력하시면 계산됩니다' : `판매가 ${won(salePrice)} − 평균 1인 원가 ${won(avgCost)}`}</div>
         </div>
         <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>
           <div className="text-xs font-bold" style={{ color: PAL.mute }}>흑자 시작 인원</div>
@@ -3606,7 +3756,7 @@ function VerdictSummary({
             {minPax === null ? '없음' : safePax !== null && safePax !== minPax ? `${minPax}~${safePax}명` : `${minPax}명`}
           </div>
           <div className="mt-0.5 text-xs" style={{ color: PAL.inkSoft }}>
-            {minPax === null ? '판매가 인상 필요' : safePax !== minPax ? '수수료 낮은 채널 ~ 높은 채널' : '켜진 채널 공통'}
+            {minPax === null ? '판매가 인상 필요' : safePax !== minPax ? '수수료 낮은 채널 ~ 높은 채널' : '켜진 채널 공통'}{tiered ? ' · 성인 요금 기준' : ''}
           </div>
         </div>
         <div className="rounded-xl p-3" style={{ backgroundColor: PAL.bg }}>

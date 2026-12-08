@@ -121,7 +121,7 @@ export function WelcomeGuide({ forceOpen, onClose }: Props) {
       </p>
       <div className="mt-3 hidden gap-2 text-[11px] sm:grid sm:grid-cols-2">
         <div className="rounded-lg px-3 py-2" style={{ backgroundColor: '#FFF4CB', color: '#7D6915' }}>
-          <strong>💡 BEP 의미</strong> — 그룹 공통(차량+가이드) ÷ 인원 + 1인 원가 = 수수료 차감 판매가와 같아지는 손익분기점.
+          <strong>💡 BEP(손익분기) 의미</strong> — 1인 원가(입장권·식사 등 개별비 + 차량·가이드 공통비 ÷ 인원)가 수수료를 뺀 판매가와 같아지는 인원입니다. 이 인원부터 흑자입니다.
         </div>
         <div className="rounded-lg px-3 py-2" style={{ backgroundColor: '#D5FAE9', color: '#177858' }}>
           <strong>🧮 자동 계산</strong> — 모든 입력은 즉시 수익표·BEP·운영 권장으로 반영됩니다 (이 브라우저에 자동 저장됩니다. 오래 보관하실 견적은 상품 보관함에 저장해 주세요).
