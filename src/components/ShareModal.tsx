@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { encodeShare } from '@/lib/share-codec';
 
 const PAL = {
   bg: '#F7F8FB',
@@ -26,19 +27,6 @@ interface Props {
 }
 
 // QR은 qrcode 패키지(BSD)로 클라이언트 PNG(data:image/png) 생성. CDN 의존 0, 오프라인 동작.
-
-function encodePayload(payload: Record<string, unknown>): string {
-  try {
-    const json = JSON.stringify(payload);
-    // UTF-8 → base64 (한국어 안전)
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  } catch {
-    return '';
-  }
-}
 
 export function ShareModal({ open, onClose, payload }: Props) {
   const [url, setUrl] = useState('');
@@ -68,13 +56,18 @@ export function ShareModal({ open, onClose, payload }: Props) {
   useEffect(() => {
     if (!open) return;
     if (typeof window === 'undefined') return;
-    const encoded = encodePayload(payload);
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const fullUrl = `${base}#q=${encoded}`;
-    setUrl(fullUrl);
+    let cancelled = false;
     setCopied(false);
     setCopyErr(null);
     setQrErr(null);
+    setQrDataUrl('');
+    void (async () => {
+    // 압축 링크(#z=) — 일정이 많아도 QR 한도 안에 들어가게(2026-12: 5건 견적 3,233자 → 압축 후 약 500자)
+    const frag = await encodeShare(payload);
+    if (cancelled) return;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const fullUrl = `${base}#${frag}`;
+    setUrl(fullUrl);
     // QR PNG data URL 클라이언트 생성 (외부 CDN 의존 0 + dangerouslySetInnerHTML 회피)
     // data:image/png;base64,... 형식이라 <img src>에 안전하게 주입 가능 (XSS 벡터 0)
     QRCode.toDataURL(fullUrl, {
@@ -83,7 +76,7 @@ export function ShareModal({ open, onClose, payload }: Props) {
       width: 240,
       color: { dark: '#1D2433', light: '#FFFFFF' },
     })
-      .then((dataUrl) => setQrDataUrl(dataUrl))
+      .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); })
       .catch((err) => {
         console.warn('[share] QR 생성 실패:', err);
         setQrErr(
@@ -91,6 +84,8 @@ export function ShareModal({ open, onClose, payload }: Props) {
         );
         setQrDataUrl('');
       });
+    })();
+    return () => { cancelled = true; };
   }, [open, payload]);
 
   // ESC로 닫기
@@ -184,7 +179,7 @@ export function ShareModal({ open, onClose, payload }: Props) {
 
         <div className="mb-3">
           <p className="mb-2 text-xs font-bold" style={{ color: PAL.mute }}>QR 코드</p>
-          <div className="flex items-start gap-3">
+          <div className={qrErr ? 'space-y-2' : 'flex flex-col items-start gap-3 sm:flex-row'}>
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
@@ -196,8 +191,8 @@ export function ShareModal({ open, onClose, payload }: Props) {
               />
             ) : qrErr ? (
               <div
-                className="flex items-center justify-center rounded-lg border bg-yellow-50 p-2 text-[11px]"
-                style={{ borderColor: PAL.line, color: '#7D6915', width: 180, height: 180 }}
+                className="rounded-lg border px-3 py-2 text-xs leading-relaxed"
+                style={{ borderColor: PAL.line, color: '#7D6915', backgroundColor: '#FFF4CB' }}
                 role="alert"
               >
                 ⚠ {qrErr}

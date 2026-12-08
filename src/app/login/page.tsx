@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { ArithPlaceholder, type ArithValue } from './ArithChallenge';
 import { clearState, SESSION_FLAG } from '@/lib/storage';
 import { safeFrom } from '@/lib/safe-redirect';
+import { isShareHash } from '@/lib/share-codec';
 
 // 산술 4지선다는 SSR 비활성 — 첫 페인트부터 placeholder만, CSR 마운트 시 실제 위젯 렌더
 // → SSR/CSR 모두 동일 높이 160px 박스 → layout shift 0, "있고 없고 겹침" 깜빡임 제거
@@ -90,7 +91,7 @@ export default function LoginPage() {
         try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch { /* 무시 */ }
         // 메인으로 이동 (또는 원래 가려던 경로)
         // 공유 링크(#q=…)로 들어와 로그인한 경우 — 견적 내용을 이어서 열 수 있게 fragment 유지
-        const hash = window.location.hash.startsWith('#q=') ? window.location.hash : '';
+        const hash = isShareHash(window.location.hash) ? window.location.hash : '';
         router.replace(from + hash);
       } else if (res.status === 429) {
         const retry = data.retryAfter ?? 60;
