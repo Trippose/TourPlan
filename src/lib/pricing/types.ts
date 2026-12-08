@@ -168,7 +168,8 @@ export const DEFAULT_PAX_RANGE = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 export interface ChannelCell {
   channelCode: string;
-  profitRate: number; // 판매가 대비 % (소수 1자리 반올림)
+  profitRate: number; // 판매가 대비 % (소수 1자리 반올림) — 표시용. 흑자 판정에 쓰지 말 것(−0 반올림 오판)
+  profitable: boolean; // 정밀 1인 순이익(0.01원 단위) ≥ 0 — 흑자 색·첫 흑자 판정 기준
 }
 
 export interface MatrixRow {
@@ -252,7 +253,7 @@ export interface CampaignResult {
   avgPaxPerDepart: number; // M5 — targetPax / departCount
   bySeasonBreakdown: SeasonBreakdown[];
   cumulativeRevenue: number; // M5 — targetPax × 가중평균 단가
-  cumulativeMarginRate: number; // M5 — 인원 가중 평균 마진율 %
+  cumulativeMarginRate: number; // M5 — 누적 마진율 % = 마진 합 ÷ 매출 합(예상 예약 기준)
   scenarioPax: number; // 시나리오 달성 예상 인원 Σ bookedPax
-  missRiskPercent: number; // M5 — 목표 미달 가능성 %
+  missRiskPercent: number; // M5 — 목표 대비 부족률 % = (목표 − 예상) ÷ 목표. 음수 = 초과 달성
 }

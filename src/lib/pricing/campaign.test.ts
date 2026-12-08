@@ -89,11 +89,16 @@ describe('STEP M1~M5 — 캠페인 누적 투영', () => {
     expect(r.missRiskPercent).toBe(0);
   });
 
-  it('목표 과다(210): 미달 위험 50%', () => {
+  it('목표 과다(210): 목표 대비 부족률 33.3% (예상 140 → 70명 부족 ÷ 목표 210)', () => {
     const r = projectCampaign(makeCampaign({ targetPax: 210 }));
-    // avgPaxPerDepart 30 vs avgAchievable 20 → +50%
     expect(r.avgPaxPerDepart).toBe(30);
-    expect(r.missRiskPercent).toBe(50);
+    expect(r.missRiskPercent).toBe(33.3);
+  });
+
+  it('감사 재현: 목표 250 · 예상 190 → 부족률 24.0% (구식 31.6% 아님)', () => {
+    const r = projectCampaign(makeCampaign({ targetPax: 250, avgPaxBySeason: { off: 0, shoulder: 190 / 7, peak: 0, holiday: 0 } }));
+    expect(Math.round(r.scenarioPax)).toBe(190);
+    expect(r.missRiskPercent).toBe(24);
   });
 
   it('평균 예약 30: 원가 하락으로 마진율 +11.1%', () => {
@@ -105,9 +110,9 @@ describe('STEP M1~M5 — 캠페인 누적 투영', () => {
   });
 
   it('초과달성(scenarioPax>targetPax): missRiskPercent 음수 — 0으로 클램프하지 않음', () => {
-    // avgAchievable=20(7출발×20), avgPaxPerDepart=10(목표70/7) → (10-20)/20 × 100 = -50%
+    // 예상 140 · 목표 70 → (70 − 140) ÷ 70 = −100% (목표의 2배 달성)
     const r = projectCampaign(makeCampaign({ targetPax: 70 }));
-    expect(r.missRiskPercent).toBeLessThan(0);
+    expect(r.missRiskPercent).toBe(-100);
     expect(r.scenarioPax).toBe(140); // 7 × 20
     expect(r.avgPaxPerDepart).toBe(10);
   });

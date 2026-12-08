@@ -112,25 +112,25 @@ export function projectCampaign(input: CampaignInput): CampaignResult {
     });
     scenarioPax += bookedPax;
     weightedPriceSum += bookedPax * unitPrice;
-    weightedMarginSum += bookedPax * marginRate;
+    weightedMarginSum += bookedPax * (unitPrice - costPerAdult); // 마진 금액 합(율 평균 아님 — 시즌별 단가가 달라 율 평균은 틀림)
   }
 
   // STEP M5 — 누적 매출·마진·미달 위험
   const avgPaxPerDepart = departCount > 0 ? targetPax / departCount : 0;
   const weightedAvgPrice = scenarioPax > 0 ? weightedPriceSum / scenarioPax : 0;
-  const avgAchievable = departCount > 0 ? scenarioPax / departCount : 0;
+  // 목표 대비 부족률(%) = (목표 − 예상) ÷ 목표. 음수면 초과 달성. (2026-12: 분모를 '예상'에서 '목표'로 정정 —
+  // 목표 250·예상 190 이 31.6% 로 표시되던 것을 '목표 대비 24% 부족'으로)
   const missRiskPercent =
-    avgAchievable > 0
-      ? Math.round(((avgPaxPerDepart - avgAchievable) / avgAchievable) * 1000) / 10
-      : 0;
+    targetPax > 0 ? Math.round(((targetPax - scenarioPax) / targetPax) * 1000) / 10 : 0;
 
   return {
     departCount,
     avgPaxPerDepart: Math.round(avgPaxPerDepart * 100) / 100,
     bySeasonBreakdown,
     cumulativeRevenue: Math.round(targetPax * weightedAvgPrice),
+    // 누적 마진율 = 마진 합 ÷ 매출 합 (예상 예약 기준)
     cumulativeMarginRate:
-      scenarioPax > 0 ? Math.round((weightedMarginSum / scenarioPax) * 10) / 10 : 0,
+      weightedPriceSum > 0 ? Math.round((weightedMarginSum / weightedPriceSum) * 1000) / 10 : 0,
     scenarioPax,
     missRiskPercent,
   };

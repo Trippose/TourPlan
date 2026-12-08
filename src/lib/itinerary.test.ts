@@ -93,3 +93,30 @@ describe('formatMin', () => {
   it('90분 = "1시간 30분"', () => expect(formatMin(90)).toBe('1시간 30분'));
   it('45분 = "45분"', () => expect(formatMin(45)).toBe('45분'));
 });
+
+describe('다일 일정 — 밤사이(일자 경계) 구간은 이동으로 세지 않는다 (2026-12 실측 결함)', () => {
+  const A = { latitude: 37.5609, longitude: 126.9863, recommendedStayMin: 10, dayNumber: 1 };
+  const B = { latitude: 37.5796, longitude: 126.977, recommendedStayMin: 90, travelFromPrevMin: 16, dayNumber: 1 };
+  const C = { latitude: 37.5741, longitude: 126.985, recommendedStayMin: 60, travelFromPrevMin: 3, dayNumber: 2 };
+  const D = { latitude: 37.5512, longitude: 126.9882, recommendedStayMin: 60, travelFromPrevMin: 8, dayNumber: 2 };
+  it('should exclude the Day1→Day2 leg from total travel and mark it overnight', () => {
+    const r = computeItinerary([A, B, C, D]);
+    expect(r.totalTravelMin).toBe(16 + 8);
+    expect(r.legs[1].overnight).toBe(true);
+    expect(r.legs[1].minutes).toBeNull();
+    expect(r.totalMin).toBe(10 + 90 + 60 + 60 + 16 + 8);
+  });
+  it('should keep same-day legs when dayNumber is not given (single-day backward compatible)', () => {
+    const strip = (s: Record<string, unknown>) => { const { dayNumber: _d, ...rest } = s; void _d; return rest; };
+    const r = computeItinerary([A, B, C, D].map(strip));
+    expect(r.totalTravelMin).toBe(16 + 3 + 8);
+  });
+});
+
+describe('formatMin — 소수 분 올림 경계 (감사 F19: "1시간 60분" 방지)', () => {
+  it('should carry 59.6 minutes into the next hour', () => {
+    expect(formatMin(119.6)).toBe('2시간');
+    expect(formatMin(59.6)).toBe('1시간');
+    expect(formatMin(90.4)).toBe('1시간 30분');
+  });
+});

@@ -108,3 +108,52 @@ describe('STEP 14 — OTA 6사', () => {
     expect(tripcom).toBeLessThan(klook);
   });
 });
+
+describe('BEP 부동소수 올림 오차 회귀 방지 (2026-12 실측 — 정확히 나누어떨어질 때 +1명)', () => {
+  const ch7 = { code: 'c7', name: '수수료 7%', commissionRate: 0.07, cardFeeRate: 0, fixedFeeKrw: 0 };
+  it('should return exactly 10 when shared cost divides evenly by net headroom', () => {
+    // 판매가 59,000 × (1 − 0.07) = 54,870원 / 공통비 548,700원 → 정확히 10명
+    expect(breakEvenN({ perPersonItems: 0, partySharedTotal: 548_700, salePrice: 59_000 }, ch7)).toBe(10);
+  });
+  it('should return exactly 22 for the same pattern at a larger multiple', () => {
+    expect(breakEvenN({ perPersonItems: 0, partySharedTotal: 1_207_140, salePrice: 59_000 }, ch7)).toBe(22);
+  });
+  it('should still round up when 1 won is left over', () => {
+    expect(breakEvenN({ perPersonItems: 0, partySharedTotal: 548_701, salePrice: 59_000 }, ch7)).toBe(11);
+  });
+  it('should match the matrix: the BEP row must not be a loss and the row before must be a loss', () => {
+    const r = analyzeChannels({ perPersonItems: 0, partySharedTotal: 548_700, salePrice: 59_000, channels: [ch7], paxRange: [9, 10, 11] });
+    expect(r.bep.byChannel[0].breakEvenN).toBe(10);
+  });
+});
+
+describe('수익표 흑자 판정은 반올림 수익률이 아니라 정밀 순이익 기준 (−0.04% → −0 반올림 오판 방지)', () => {
+  const ch = { code: 'z', name: 'z', commissionRate: 0, cardFeeRate: 0, fixedFeeKrw: 0 };
+  it('should mark a 40-won-per-head loss as not profitable even though profitRate rounds to -0', () => {
+    // 판매가 100,000 · 개별 0 · 공통비 100,040 → 1명일 때 1인 원가 100,040 → 1인 −40원 (−0.04%)
+    const r = analyzeChannels({ perPersonItems: 0, partySharedTotal: 100_040, salePrice: 100_000, channels: [ch], paxRange: [1, 2] });
+    expect(r.matrix[0].cells[0].profitRate).toBe(-0);
+    expect(r.matrix[0].cells[0].profitable).toBe(false);
+    expect(r.matrix[1].cells[0].profitable).toBe(true);
+  });
+  it('should mark the exact break-even row as profitable (profit = 0)', () => {
+    const ch7 = { code: 'c7', name: '7%', commissionRate: 0.07, cardFeeRate: 0, fixedFeeKrw: 0 };
+    const r = analyzeChannels({ perPersonItems: 0, partySharedTotal: 548_700, salePrice: 59_000, channels: [ch7], paxRange: [9, 10] });
+    expect(r.matrix[0].cells[0].profitable).toBe(false);
+    expect(r.matrix[1].cells[0].profitable).toBe(true);
+  });
+});
+
+describe('손익 0 경계 (감사 F21)', () => {
+  it('should treat exact break-even with no shared cost as reachable from 1 person', () => {
+    const ch = { code: 'z', name: 'z', commissionRate: 0, cardFeeRate: 0, fixedFeeKrw: 0 };
+    expect(breakEvenN({ perPersonItems: 100_000, partySharedTotal: 0, salePrice: 100_000 }, ch)).toBe(1);
+  });
+});
+
+describe('판매가 0 — 손익분기 미산출 (재검증 R3: 빈 양식에 "1명" 표시 회귀)', () => {
+  it('should return null when sale price is 0 even if costs are 0', () => {
+    const ch = { code: 'z', name: 'z', commissionRate: 0, cardFeeRate: 0, fixedFeeKrw: 0 };
+    expect(breakEvenN({ perPersonItems: 0, partySharedTotal: 0, salePrice: 0 }, ch)).toBeNull();
+  });
+});

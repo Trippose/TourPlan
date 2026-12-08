@@ -34,16 +34,28 @@ export function channelProfitRate(
   return ((channelNetRevenue(salePrice, ch) - costPerAdult) / salePrice) * 100;
 }
 
+// 손익분기 인원 올림 — 부동소수 잔차 보정.
+// 59,000 × (1 − 0.07) 은 54,869.999… 가 되어 정확히 나누어떨어지는 10명이 11명으로 올림됐다(2026-12 실측:
+// 나누어떨어지는 97,230조합 중 9,730건 +1명). 금액을 0.01원 단위로 정리하고 1e-9 잔차는 정수로 본다.
+const roundCents = (n: number) => Math.round(n * 100) / 100;
+export function ceilPax(partySharedTotal: number, headroom: number): number {
+  const ratio = roundCents(partySharedTotal) / roundCents(headroom);
+  const nearest = Math.round(ratio);
+  return Math.abs(ratio - nearest) < 1e-9 ? nearest : Math.ceil(ratio);
+}
+
 // STEP 12 — 채널 BEP. min N s.t. profitRate(N) >= 0.
 // netRevenue − (perPersonItems + partyShared/N) >= 0 → N >= partyShared / (netRevenue − perPersonItems)
 export function breakEvenN(
   input: { perPersonItems: number; partySharedTotal: number; salePrice: number },
   ch: SalesChannel,
 ): number | null {
-  const headroom = channelNetRevenue(input.salePrice, ch) - input.perPersonItems;
-  if (headroom <= 0) return null; // 인당 항목만으로 적자 — 인원 무관 도달 불가
-  if (input.partySharedTotal <= 0) return 1; // 공통비 없으면 1명부터 흑자
-  return Math.ceil(input.partySharedTotal / headroom);
+  if (input.salePrice <= 0) return null; // 판매가 미입력 — 손익분기를 말할 수 없음(재검증 R3)
+  const headroom = roundCents(channelNetRevenue(input.salePrice, ch) - input.perPersonItems);
+  // 공통비가 없고 1인 손익이 정확히 0 이상이면 1명부터 손익분기(이익 ≥ 0) — 감사 F21
+  if (input.partySharedTotal <= 0) return headroom >= 0 ? 1 : null;
+  if (headroom <= 0) return null; // 인당 항목만으로 적자(또는 0) — 공통비를 회수할 수 없어 인원 무관 도달 불가
+  return Math.max(1, ceilPax(input.partySharedTotal, headroom));
 }
 
 // STEP 11~13 — 인원×채널 매트릭스 + BEP 통합 카드
@@ -83,6 +95,7 @@ export function analyzeChannels(input: ChannelAnalysisInput): ChannelAnalysis {
       cells: channels.map((ch) => ({
         channelCode: ch.code,
         profitRate: Math.round(channelProfitRate(salePrice, cost, ch) * 10) / 10,
+        profitable: salePrice > 0 && roundCents(channelNetRevenue(salePrice, ch) - cost) >= 0,
       })),
       bepFor: bepByPax?.get(pax),
     };
@@ -119,13 +132,13 @@ export function analyzeOtas(
     const net = salePrice * (1 - ota.commission);
     const profitRateAtPax =
       salePrice > 0 ? Math.round(((net - costAtPax) / salePrice) * 1000) / 10 : 0;
-    const headroom = net - perPersonItems;
+    const headroom = roundCents(net - perPersonItems);
     const bep =
       headroom <= 0
         ? null
         : partySharedTotal <= 0
           ? 1
-          : Math.ceil(partySharedTotal / headroom);
+          : Math.max(1, ceilPax(partySharedTotal, headroom));
     return {
       code: ota.code,
       name: ota.name,

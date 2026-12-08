@@ -16,6 +16,8 @@ export interface ItineraryStop {
   // 이전 카드에서 현재 카드로 오는 이동시간 (분) — 사용자 수동 입력
   // 값이 있으면 좌표 기반 자동 추정을 무시하고 이 값 사용
   travelFromPrevMin?: number;
+  // 다일 패키지 일자(1부터). 인접 카드의 일자가 다르면 밤사이 구간 — 이동시간으로 세지 않는다.
+  dayNumber?: number;
 }
 
 export interface ItineraryLeg {
@@ -23,6 +25,8 @@ export interface ItineraryLeg {
   toIndex: number;
   km: number | null;
   minutes: number | null;
+  // 일자 경계(숙박) 구간 — 거리·시간을 계산하지 않고 합계에서 제외
+  overnight?: boolean;
 }
 
 export interface ItinerarySummary {
@@ -67,6 +71,11 @@ export function computeItinerary(
     if (i > 0) {
       const a = stops[i - 1];
       const b = stops[i];
+      // 다른 날로 넘어가는 구간(숙박) — 이동이 아니므로 합계·도착시각 누적에서 제외(2026-12 실측 결함 수정)
+      if (a.dayNumber !== undefined && b.dayNumber !== undefined && a.dayNumber !== b.dayNumber) {
+        legs.push({ fromIndex: i - 1, toIndex: i, km: null, minutes: null, overnight: true });
+        continue;
+      }
       // 거리 — 좌표가 있을 때만 자동 추정 (override 있어도 거리는 그대로 표시)
       let km: number | null = null;
       if (
@@ -104,8 +113,10 @@ export function computeItinerary(
 
 // "Nh Mm" 포맷
 export function formatMin(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  // 먼저 분 단위로 반올림한 뒤 시·분으로 나눈다 — 119.6분이 "1시간 60분"으로 표시되던 문제 방지
+  const total = Math.round(min);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (h === 0) return `${m}분`;
   if (m === 0) return `${h}시간`;
   return `${h}시간 ${m}분`;
